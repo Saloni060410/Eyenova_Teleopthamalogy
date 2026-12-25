@@ -1,0 +1,212 @@
+"""Step 2 photo rules: everything except finding the eye.
+
+Each rule looks at the photo, the model's masks and the fitted cornea oval,
+and returns (passed, message_key, value). Rules run in a fixed order and the
+first one that fails gives the single message the health worker sees, so
+"move closer" comes before "too dark", and so on.
+
+Thresholds live in rules_config.json. They are starting values to tune on
+real iPhone + macro lens photos.
+"""
+import cv2
+import numpy as np
+
+
+class Photo:
+    """One photo plus everything the rules need, at the photo's full resolution."""
+
+    def __init__(self, bgr, masks, cornea, confidence):
+        self.bgr = bgr
+        self.gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        self.h, self.w = self.gray.shape
+        self.masks = masks          # dict of bool arrays: conjunctiva, cornea, pupil
+        self.cornea = cornea        # dict cx, cy, major, minor, angle, or None
+        self.confidence = confidence
+        self._oval = None
+
+    def oval(self):
+        """Filled cornea oval (the whole cornea, also the part under a lid or off the photo edge)."""
+        if self._oval is None:
+            c = self.cornea
+            self._oval = np.zeros((self.h, self.w), np.uint8)
+            cv2.ellipse(self._oval, (round(c["cx"]), round(c["cy"])),
+                        (round(c["major"] / 2), round(c["minor"] / 2)), c["angle"], 0, 360, 1, -1)
+            self._oval = self._oval.astype(bool)
+        return self._oval
+
+    def iris(self):
+        """Cornea oval without the pupil: where brightness, washed-out, shadow and glare are measured."""
+        return self.oval() & ~self.masks["pupil"]
+
+
+# ---------------------------------------------------------------- the rules
+
+def eye_found(p, cfg):
+    """Reject photos with no proper cornea (laptops, phones, faces, closed eyes)."""
+    r = cfg["eye_found"]
+    area = p.masks["cornea"].sum() / (p.h * p.w)
+    ok = p.cornea is not None and area >= r["min_cornea_area_frac"] and p.confidence >= r["min_confidence"]
+    return ok, "eye_found", {"cornea_area_frac": round(float(area), 4), "confidence": round(p.confidence, 3)}
+
+
+def distance(p, cfg, lens):
+    """Cornea width as a share of the photo width tells the distance for this lens."""
+    lo, hi = cfg["lenses"][lens]["cornea_width_frac"]
+    frac = p.cornea["major"] / p.w
+    if frac < lo:
+        return False, "too_far", round(frac, 3)
+    if frac > hi:
+        return False, "too_close", round(frac, 3)
+    return True, None, round(frac, 3)
+
+
+def resolution(p, cfg):
+    """Cornea at least 800 pixels wide in the final photo."""
+    px = p.cornea["major"]
+    return px >= cfg["min_cornea_px"], "low_resolution", round(px)
+
+
+def position(p, cfg):
+    """Cornea centre inside the middle third of the photo, both ways."""
+    lo, hi = cfg["centre_box"]
+    x, y = p.cornea["cx"] / p.w, p.cornea["cy"] / p.h
+    # Back camera, no mirroring: an eye left of centre in the picture means move the phone left.
+    if x < lo:
+        return False, "move_left", round(x, 3)
+    if x > hi:
+        return False, "move_right", round(x, 3)
+    if y < lo:
+        return False, "move_up", round(y, 3)
+    if y > hi:
+        return False, "move_down", round(y, 3)
+    return True, None, [round(x, 3), round(y, 3)]
+
+
+def straight(p, cfg):
+    """A cornea seen straight on is round; a turned eye or tilted phone makes it an oval."""
+    roundness = p.cornea["minor"] / p.cornea["major"]
+    return roundness >= cfg["min_roundness"], "not_straight", round(roundness, 3)
+
+
+def eyelid(p, cfg):
+    """At least 80% of the cornea visible.
+
+    First guess, to verify on real photos: the eye opening is taken as the
+    convex outline of the conjunctiva (the visible white), so the part of the
+    cornea oval outside it counts as covered by a lid. A lid arches, so this
+    leans towards calling the cornea covered.
+    """
+    conj = p.masks["conjunctiva"].astype(np.uint8)
+    pts = cv2.findNonZero(conj)
+    oval = p.oval()
+    if pts is None:
+        return False, "eyelid", 0.0
+    opening = np.zeros_like(conj)
+    cv2.fillConvexPoly(opening, cv2.convexHull(pts), 1)
+    visible = (oval & opening.astype(bool)).sum() / max(oval.sum(), 1)
+    return visible >= cfg["min_visible_cornea"], "eyelid", round(float(visible), 3)
+
+
+def focus(p, cfg):
+    """Sharpness of the cornea edge (limbus): Laplacian variance in a ring around the oval.
+
+    The ring is resized so the cornea is always the same width, so the number
+    does not change with photo resolution or distance.
+    """
+    f = cfg["focus"]
+    c = p.cornea
+    s = f["cornea_width_px"] / c["major"]
+    small = cv2.resize(p.gray, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    ring = np.zeros_like(small)
+    centre = (round(c["cx"] * s), round(c["cy"] * s))
+    for k, val in ((f["ring"][1], 1), (f["ring"][0], 0)):
+        cv2.ellipse(ring, centre, (round(c["major"] * s * k / 2), round(c["minor"] * s * k / 2)), c["angle"], 0, 360, val, -1)
+    lap = cv2.Laplacian(small, cv2.CV_64F)
+    v = float(lap[ring > 0].var()) if (ring > 0).any() else 0.0
+    return v >= f["min_laplacian_var"], "focus", round(v, 1)
+
+
+def brightness(p, cfg):
+    """Average brightness of the eye (cornea and white), leaving out the pupil."""
+    region = (p.oval() | p.masks["conjunctiva"]) & ~p.masks["pupil"]
+    m = float(p.gray[region].mean()) if region.any() else 0.0
+    lo, hi = cfg["brightness_range"]
+    if m < lo:
+        return False, "too_dark", round(m, 1)
+    if m > hi:
+        return False, "too_bright", round(m, 1)
+    return True, None, round(m, 1)
+
+
+def washed_out(p, cfg):
+    """No more than 20% of the cornea washed out (near white)."""
+    r, region = cfg["washed_out"], p.iris()
+    frac = float((p.gray[region] >= r["level"]).mean()) if region.any() else 0.0
+    return frac <= r["max_frac"], "too_bright", round(frac, 3)
+
+
+def shadow(p, cfg):
+    """No more than 20% of the cornea in deep shadow."""
+    r, region = cfg["shadow"], p.iris()
+    frac = float((p.gray[region] <= r["level"]).mean()) if region.any() else 0.0
+    return frac <= r["max_frac"], "too_dark", round(frac, 3)
+
+
+def glare(p, cfg):
+    """Bright white reflections on the cornea: no more than 5% of it."""
+    r, region = cfg["glare"], p.oval()
+    hsv = cv2.cvtColor(p.bgr, cv2.COLOR_BGR2HSV)
+    spot = (hsv[..., 2] >= r["level"]) & (hsv[..., 1] <= r["max_saturation"])
+    frac = float(spot[region].mean()) if region.any() else 0.0
+    return frac <= r["max_frac"], "glare", round(frac, 3)
+
+
+def colour(p, cfg):
+    """The white of the eye should look neutral; a yellow or blue cast means a tinted bulb.
+
+    Uses the brighter half of the white (skips red vessels) and checks only
+    the yellow-blue axis, because a red eye is a finding, not a colour fault.
+    """
+    white = p.masks["conjunctiva"] & ~p.oval()
+    if white.sum() < 100:
+        return True, None, None  # not enough white visible to judge
+    lab = cv2.cvtColor(p.bgr, cv2.COLOR_BGR2LAB)
+    L, b = lab[..., 0][white], lab[..., 2][white].astype(np.float32) - 128
+    b_mean = float(b[L >= np.median(L)].mean())
+    return abs(b_mean) <= cfg["colour"]["max_abs_b"], "colour", round(b_mean, 1)
+
+
+# Fixed order: find the eye, frame it, then image quality.
+RULES = [
+    ("eye_found", eye_found),
+    ("distance", distance),
+    ("resolution", resolution),
+    ("position", position),
+    ("straight", straight),
+    ("eyelid", eyelid),
+    ("focus", focus),
+    ("brightness", brightness),
+    ("washed_out", washed_out),
+    ("shadow", shadow),
+    ("glare", glare),
+    ("colour", colour),
+]
+
+
+def run_rules(p, cfg, lens, final=True):
+    """Run the rules in order. Returns (passed, message, results).
+
+    final=False is for the live camera preview: it skips the 800-pixel check,
+    because the preview is lower resolution than the photo.
+    The message is from the first failing rule; results holds every value
+    measured so far, for tuning.
+    """
+    results = {}
+    for name, rule in RULES:
+        if name == "resolution" and not final:
+            continue
+        ok, key, value = rule(p, cfg, lens) if name == "distance" else rule(p, cfg)
+        results[name] = value
+        if not ok:
+            return False, cfg["messages"][key], results
+    return True, "Photo OK.", results

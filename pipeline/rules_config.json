@@ -1,0 +1,39 @@
+{
+  "_note": "Starting values from saloni's step 2 table (24 Dec). All of them are first guesses to tune on real iPhone + macro lens photos.",
+
+  "lenses": {
+    "25": {"distance_cm": 4.0, "cornea_width_frac": [0.20, 0.25]},
+    "30": {"distance_cm": 3.3, "cornea_width_frac": [0.22, 0.30]},
+    "40": {"distance_cm": 2.5, "cornea_width_frac": [0.30, 0.40]}
+  },
+
+  "eye_found": {"min_cornea_area_frac": 0.01, "min_confidence": 0.80},
+  "min_cornea_px": 800,
+  "centre_box": [0.3333, 0.6667],
+  "min_roundness": 0.85,
+  "min_visible_cornea": 0.80,
+  "focus": {"min_laplacian_var": 100, "cornea_width_px": 512, "ring": [0.85, 1.15]},
+  "brightness_range": [80, 180],
+  "washed_out": {"level": 240, "max_frac": 0.20},
+  "shadow": {"level": 30, "max_frac": 0.20},
+  "glare": {"level": 250, "max_saturation": 40, "max_frac": 0.05},
+  "colour": {"max_abs_b": 15},
+
+  "messages": {
+    "eye_found": "No eye found. Point the camera at the eye.",
+    "too_far": "Move closer and centre the eye.",
+    "too_close": "Too close. Move back a little.",
+    "low_resolution": "Eye too small in the photo. Move closer.",
+    "move_left": "Move the phone a little left.",
+    "move_right": "Move the phone a little right.",
+    "move_up": "Move the phone a little up.",
+    "move_down": "Move the phone a little down.",
+    "not_straight": "Ask the patient to look straight at the lens.",
+    "eyelid": "Eyelid is covering the eye. Ask the patient to open wider.",
+    "focus": "Blurry. Hold steady and tap the eye to focus.",
+    "too_dark": "Too dark. Move to better light.",
+    "too_bright": "Too bright. Move the light further away.",
+    "glare": "Glare on the eye. Move the light to the side.",
+    "colour": "Colours look wrong. Avoid coloured light."
+  }
+}
