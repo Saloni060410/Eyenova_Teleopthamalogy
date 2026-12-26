@@ -85,13 +85,39 @@ async function check(kind, source, w, h, cfg, lens, final) {
   finally { mat.delete(); }
 }
 
-/** Checks a photo file (the eye photo from the gallery). Returns the check result. */
-export async function checkFile(kind, file, lens) {
+/** Reads the camera name the phone wrote into a JPEG (EXIF LensModel, e.g. "iPhone 14 Pro back triple camera 6.86mm f/1.78"). '' if none. */
+export async function lensModel(file) {
+  try {
+    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) return '';
+    for (let o = 2; o + 4 < v.byteLength;) {
+      const m = v.getUint16(o), len = v.getUint16(o + 2);
+      if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {          // "Exif"
+        const t = o + 10, le = v.getUint16(t) === 0x4949, u16 = x => v.getUint16(x, le), u32 = x => v.getUint32(x, le);
+        const str = (n, off) => { let r = ''; for (let i = 0; i < n - 1 && t + off + i < v.byteLength; i++) r += String.fromCharCode(v.getUint8(t + off + i)); return r; };
+        const find = (ifd, tag) => { const n = u16(t + ifd); for (let i = 0; i < n; i++) { const e = t + ifd + 2 + i * 12; if (u16(e) === tag) return e; } return 0; };
+        const ex = find(u32(t + 4), 0x8769); if (!ex) return '';
+        const e = find(u32(ex + 8), 0xA434); if (!e) return '';
+        const n = u32(e + 4); return n <= 4 ? str(n, e + 8 - t) : str(n, u32(e + 8));
+      }
+      if ((m & 0xFF00) !== 0xFF00) break; o += 2 + len;
+    }
+  } catch (e) { /* no EXIF */ }
+  return '';
+}
+
+/** Checks a photo file. source: 'gallery' (eye photo from the gallery) or 'camera app' (taken with the iPhone Camera app). */
+export async function checkFile(kind, file, lens, source = 'gallery') {
   const cfg = await prepare(kind);
+  const cam = await lensModel(file);
+  if (source === 'camera app' && /front/i.test(cam)) {
+    const r = { passed: false, message: 'This photo was taken with the front camera. Switch to the back camera and take it again.', rows: [], w: 0, h: 0 };
+    logAttempt(kind, lens, cam, source, r); return r;
+  }
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const { result } = await check(kind, bmp, bmp.width, bmp.height, cfg, lens, true);
   bmp.close();
-  logAttempt(kind, lens, 'gallery', 'gallery', result);
+  logAttempt(kind, lens, cam || source, source, result);
   return result;
 }
 

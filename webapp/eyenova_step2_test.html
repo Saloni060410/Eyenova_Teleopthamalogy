@@ -1856,10 +1856,10 @@ function rintake() {
     '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">Photos</div><div class="sh-grid2" style="grid-template-columns:1fr 1fr">' +
     '<div class="sh-row" style="gap:8px;margin-bottom:10px;align-items:center"><label class="f" style="margin:0">Macro lens on the phone <select id="ri-lens">' + ['25', '30', '40'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>+' + v + '</option>').join('') + '</select></label>' +
     '<button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div>' +
-    PH.map(([k, t, w]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'eye' ? ' · both eyes only, close up' : ' · one eye, with the macro lens') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' +
+    PH.map(([k, t, w]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'eye' ? ' · both eyes only, close up' : ' · one eye, with the macro lens') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo (live guidance)</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
       (k === 'eye' ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn sm" data-up="' + k + '" disabled>Upload</button>' : '') +
       '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div></div>').join('') +
-    '</div><div class="sh-mut" style="margin-top:8px">Take photo opens the back camera with live guidance. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. The anterior photo can only be taken live. The eye photo can also come from the gallery and gets the same check.</div></div>' +
+    '</div><div class="sh-mut" style="margin-top:8px">Take photo opens the back camera with live guidance. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. iPhone Camera app (for comparison) opens the phone’s own camera at full quality, with no live guidance; the photo is checked after you take it. The anterior photo cannot come from the gallery. The eye photo can also come from the gallery and gets the same check. The test record notes how each photo was taken.</div></div>' +
     '<div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s" disabled>Submit to main doctor</button></div>');
   let pat = null; const ph = { eye:null, ant:null }, urls = [];
   const step2 = () => import('./step2/camera.js');
@@ -1891,6 +1891,16 @@ function rintake() {
       const r = await (await step2()).takePhoto({ kind:k, lens:$('ri-lens').value, title:k === 'eye' ? 'Eye photo' : 'Anterior segment photo' });
       logInfo(); if (r) { staged[k] = null; const up = shell().querySelector('[data-up="' + k + '"]'); if (up) up.disabled = true; await accept(k, r.file, r.w, r.h, r.check); }
     } catch (e) { msg(m, 'err', 'The camera screen could not be opened: ' + esc(e.message || e)); }
+  });
+  /* iPhone Camera app: full-quality photo from the phone's own camera, checked after it is taken */
+  shell().querySelectorAll('[data-nc]').forEach(inp => inp.onchange = async () => {
+    const k = inp.dataset.nc, f = inp.files[0], m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'); inp.value = ''; if (!f) return;
+    ph[k] = null; staged[k] = null; upd(); v.innerHTML = ''; const up = shell().querySelector('[data-up="' + k + '"]'); if (up) up.disabled = true;
+    msg(m, 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
+    let r; try { r = await (await step2()).checkFile(k, f, $('ri-lens').value, 'camera app'); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
+    logInfo();
+    if (!r.passed) { msg(m, 'err', 'Retake: ' + esc(r.message)); return; }
+    await accept(k, f, r.w, r.h, { passed:true, message:r.message, results:r.results });
   });
   shell().querySelectorAll('[data-up]').forEach(btn => btn.onclick = async () => {
     const k = btn.dataset.up, f = staged[k], m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'); if (!f) return;
