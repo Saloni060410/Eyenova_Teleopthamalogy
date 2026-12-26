@@ -5,6 +5,7 @@ here match the phone.
 
     python pipeline/check_photo.py --model eye_finder.onnx --lens 30 photo1.jpg photo2.jpg
     python pipeline/check_photo.py --model eye_finder.onnx --lens 30 --csv results.csv photos/*.jpg
+    python pipeline/check_photo.py --model eye_finder.onnx --photo eye both_eyes.jpg   # eye photo (both eyes)
 """
 import argparse, csv, json, os, sys
 
@@ -14,6 +15,7 @@ import onnxruntime as ort
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rules import Photo, run_rules
+from two_eyes import check_two_eyes
 
 CLASSES = ("conjunctiva", "cornea", "pupil")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,10 +75,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("photos", nargs="+")
     ap.add_argument("--model", required=True, help="eye_finder.onnx from training/export_onnx.py")
-    ap.add_argument("--lens", required=True, choices=["25", "30", "40"], help="macro lens power")
+    ap.add_argument("--photo", default="anterior", choices=["anterior", "eye"], help="anterior close-up, or eye photo (both eyes)")
+    ap.add_argument("--lens", choices=["25", "30", "40"], help="macro lens power (anterior photo)")
     ap.add_argument("--config", default=os.path.join(HERE, "rules_config.json"))
     ap.add_argument("--csv", help="also save one row per photo here")
     args = ap.parse_args()
+    if args.photo == "anterior" and not args.lens:
+        ap.error("--lens is needed for the anterior photo")
 
     cfg = json.load(open(args.config))
     finder = EyeFinder(args.model)
@@ -86,7 +91,7 @@ def main():
         if bgr is None:
             print(f"{path}: could not read")
             continue
-        r = check_photo(bgr, finder, cfg, args.lens)
+        r = check_photo(bgr, finder, cfg, args.lens) if args.photo == "anterior" else check_two_eyes(bgr, finder, fit_cornea, cfg)
         print(f"{os.path.basename(path)}: {'PASS' if r['passed'] else 'RETAKE'} - {r['message']}  {json.dumps(r['results'])}")
         rows.append({"photo": os.path.basename(path), "passed": r["passed"], "message": r["message"], **r["results"]})
     if args.csv and rows:

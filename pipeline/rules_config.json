@@ -19,6 +19,27 @@
   "glare": {"level": 250, "max_saturation": 40, "max_frac": 0.05},
   "colour": {"max_abs_b": 15},
 
+  "whole_eye": {
+    "_note": "Eye photo: a close-up of both eyes only. The photo is split in two along its long side and the same eye-finding model looks for one eye in each half. Values here replace the anterior ones above; first guesses from one sample photo, to tune on iPhone photos.",
+    "cornea_width_frac": [0.12, 0.30],
+    "min_cornea_px": 400,
+    "max_tilt": 0.14,
+    "min_roundness": 0.65,
+    "gaze_centre": [0.30, 0.70],
+    "min_visible_cornea": 0.70,
+    "focus": {"min_laplacian_var": 50, "cornea_width_px": 512, "ring": [0.85, 1.15]},
+    "shadow": {"level": 30, "max_frac": 0.50},
+    "messages": {
+      "eye_found": "Both eyes not found. Point the camera at both eyes only.",
+      "too_far": "Move closer so only the two eyes fill the photo.",
+      "too_close": "Too close. Move back so both eyes fit.",
+      "low_resolution": "Eyes too small in the photo. Move closer.",
+      "tilted": "Hold the phone level with the eyes.",
+      "not_straight": "Ask the patient to look straight at the camera.",
+      "eyelid": "Eyelid is covering an eye. Ask the patient to open wider."
+    }
+  },
+
   "messages": {
     "eye_found": "No eye found. Point the camera at the eye.",
     "too_far": "Move closer and centre the eye.",

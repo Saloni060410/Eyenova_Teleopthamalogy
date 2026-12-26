@@ -1,0 +1,9 @@
+{
+  "name": "eyenova-step2-test",
+  "private": true,
+  "description": "Phone test page for the step 2 photo check. Libraries are copied into dist/ by build.sh.",
+  "dependencies": {
+    "@techstark/opencv-js": "4.10.0-release.1",
+    "onnxruntime-web": "1.31.1"
+  }
+}

@@ -1,0 +1,7 @@
+# The phone test page only needs webapp/, pipeline/rules_config.json and results/eye_finder.onnx
+datasets/
+training/
+working copy/
+*.pdf
+webapp/node_modules/
+webapp/dist/

@@ -1,3 +1,6 @@
 .DS_Store
 __MACOSX/
 ._*
+webapp/node_modules/
+webapp/dist/
+__pycache__/

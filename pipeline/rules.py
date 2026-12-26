@@ -50,9 +50,12 @@ def eye_found(p, cfg):
 
 
 def distance(p, cfg, lens):
-    """Cornea width as a share of the photo width tells the distance for this lens."""
+    """Cornea width as a share of the photo's long side tells the distance for this lens.
+
+    The long side, so the answer is the same whether the phone is held upright or sideways.
+    """
     lo, hi = cfg["lenses"][lens]["cornea_width_frac"]
-    frac = p.cornea["major"] / p.w
+    frac = p.cornea["major"] / max(p.w, p.h)
     if frac < lo:
         return False, "too_far", round(frac, 3)
     if frac > hi:

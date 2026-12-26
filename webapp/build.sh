@@ -1,0 +1,13 @@
+#!/bin/sh
+# Builds the phone test page into webapp/dist (run from webapp/, after npm ci).
+# The model and the rules come straight from the repo, so the page always uses
+# the same eye_finder.onnx and rules_config.json as the Python pipeline.
+set -e
+rm -rf dist && mkdir -p dist/step2 dist/vendor/ort dist/vendor/opencv
+cp eyenova_step2_test.html dist/index.html
+cp step2/*.js dist/step2/ && cp sw.js dist/
+cp ../pipeline/rules_config.json ../results/eye_finder.onnx dist/step2/
+M=node_modules
+cp $M/onnxruntime-web/dist/ort.wasm.min.mjs $M/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs $M/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm dist/vendor/ort/
+cp $M/@techstark/opencv-js/dist/opencv.js dist/vendor/opencv/
+echo "built dist/ ($(du -sh dist | cut -f1))"
