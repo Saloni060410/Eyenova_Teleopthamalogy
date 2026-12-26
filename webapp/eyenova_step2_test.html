@@ -1859,7 +1859,7 @@ function rintake() {
     PH.map(([k, t, w]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'eye' ? ' · both eyes only, close up' : ' · one eye, with the macro lens') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' +
       (k === 'eye' ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn sm" data-up="' + k + '" disabled>Upload</button>' : '') +
       '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div></div>').join('') +
-    '</div><div class="sh-mut" style="margin-top:8px">Take photo opens the back camera with live guidance. The photo is taken by itself once every check has passed for a moment, then checked again at full size. The anterior photo can only be taken live. The eye photo can also come from the gallery and gets the same check.</div></div>' +
+    '</div><div class="sh-mut" style="margin-top:8px">Take photo opens the back camera with live guidance. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. The anterior photo can only be taken live. The eye photo can also come from the gallery and gets the same check.</div></div>' +
     '<div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s" disabled>Submit to main doctor</button></div>');
   let pat = null; const ph = { eye:null, ant:null }, urls = [];
   const step2 = () => import('./step2/camera.js');

@@ -104,7 +104,8 @@ const CSS = `
 .s2 .stage{position:relative;flex:1;min-height:0}.s2 video,.s2 canvas.ov{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .s2 .msg{position:absolute;left:10px;right:10px;top:10px;padding:12px 14px;border-radius:10px;background:rgba(160,90,0,.92);font-size:18px;font-weight:700;text-align:center}
 .s2 .msg.ok{background:rgba(20,120,60,.92)}.s2 .msg.err{background:rgba(170,30,30,.95)}
-.s2 .bot{display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px calc(env(safe-area-inset-bottom) + 8px);background:#0b2533}
+.s2 .bot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 12px calc(env(safe-area-inset-bottom) + 8px);background:#0b2533}
+.s2 .bot .shoot{flex-basis:100%;padding:14px;font-size:18px;font-weight:700;background:#1e8e4e;color:#fff}.s2 .bot .shoot:disabled{opacity:.5}
 .s2 .s2p{position:absolute;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:rgba(0,0,0,.82);font-size:12px;padding:8px 10px}
 .s2 .s2p table{width:100%;border-collapse:collapse}.s2 .s2p td{padding:2px 4px;border-bottom:1px solid #333;vertical-align:top}
 .s2 .s2p .y{color:#6fdc8c}.s2 .s2p .n{color:#ff7b7b}.s2 .s2p .m{color:#9bb}
@@ -115,7 +116,7 @@ export function takePhoto({ kind, lens, title }) {
   if (!document.getElementById('s2css')) { const s = document.createElement('style'); s.id = 's2css'; s.textContent = CSS; document.head.appendChild(s); }
   const root = document.createElement('div'); root.className = 's2';
   root.innerHTML = '<div class="top"><b></b><button data-x>Close</button></div><div class="stage"><video playsinline muted autoplay></video><canvas class="ov"></canvas><div class="msg">Loading the eye check… The first time this downloads about 50 MB.</div><div class="s2p" hidden></div></div>' +
-    '<div class="bot"><button data-p>Show measurements</button><button data-c hidden>Check this frame now</button><button data-d>Download test record</button></div>';
+    '<div class="bot"><button data-c class="shoot" disabled>Take photo</button><button data-p>Show measurements</button><button data-d>Download test record</button></div>';
   root.querySelector('.top b').textContent = title + (kind === 'ant' ? ' · lens +' + lens : '');
   document.body.appendChild(root);
   const $ = s => root.querySelector(s), video = $('video'), ov = $('canvas.ov'), msgEl = $('.msg'), panel = $('.s2p');
@@ -125,7 +126,7 @@ export function takePhoto({ kind, lens, title }) {
     let stream = null, closed = false, busy = false, passSince = 0, camera = '', last = null, fps = 0, holdUntil = 0;
     const finish = v => { if (closed) return; closed = true; if (stream) stream.getTracks().forEach(t => t.stop()); root.remove(); resolve(v); };
     $('[data-x]').onclick = () => finish(null);
-    $('[data-p]').onclick = () => { panel.hidden = !panel.hidden; $('[data-c]').hidden = panel.hidden; $('[data-p]').textContent = panel.hidden ? 'Show measurements' : 'Hide measurements'; };
+    $('[data-p]').onclick = () => { panel.hidden = !panel.hidden; $('[data-p]').textContent = panel.hidden ? 'Show measurements' : 'Hide measurements'; };
     $('[data-d]').onclick = () => { if (!downloadLog()) alertInMsg('No test attempts recorded yet.'); };
     const alertInMsg = t => { say(t, 'err'); holdUntil = performance.now() + 2000; };
 
@@ -159,7 +160,13 @@ export function takePhoto({ kind, lens, title }) {
       }
       say('Retake: ' + result.message, 'err'); holdUntil = performance.now() + 1800; passSince = 0; busy = false;
     }
-    $('[data-c]').onclick = () => { if (!busy && last) finalCheck('manual'); };
+    // Take photo: checks the current picture at full size with every rule. Accepted if it passes, otherwise says why to retake.
+    // It also takes the photo by itself once every rule has passed for about a second.
+    $('[data-c]').onclick = async () => {
+      if (closed || !video.videoWidth) return;
+      while (busy) await new Promise(r => setTimeout(r, 30));
+      if (!closed) finalCheck('button');
+    };
 
     let cfg;
     async function loop() {
@@ -189,6 +196,7 @@ export function takePhoto({ kind, lens, title }) {
         [cfg] = await Promise.all([prepare(kind), (async () => { const c = await openBackCamera(); stream = c.stream; camera = c.label; })()]);
         if (closed) return finish(null);
         video.srcObject = stream; await video.play().catch(() => {});
+        $('[data-c]').disabled = false;
         say(kind === 'ant' ? 'Point the camera at the eye.' : 'Point the camera at both eyes only, close up.');
         loop();
       } catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); say(e.message || String(e), 'err'); }
