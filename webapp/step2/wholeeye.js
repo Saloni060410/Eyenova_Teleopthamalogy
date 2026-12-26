@@ -72,18 +72,20 @@ export async function checkWholeEye(rgba, cfg, final) {
     ['brightness', () => each(eyes, RULE.brightness, r)], ['washed_out', () => each(eyes, RULE.washedOut, r)],
     ['shadow', () => each(eyes, RULE.shadow, r)], ['glare', () => each(eyes, RULE.glare, r)], ['colour', () => each(eyes, RULE.colour, r)],
   ];
-  const results = {}, rows = []; let message = null;
+  const results = {}, rows = [], problems = []; let message = null;
   try {
     for (const [name, fn] of CHECKS) {
       if (name === 'resolution' && !final) continue;
       if (name !== 'eye_found' && centres.includes(null)) break;
       const [ok, key, value, limit] = fn();
-      rows.push({ name, value, limit, ok });
-      if (!message) results[name] = value;
-      if (!ok && !message) message = r.messages[key];
+      const msg = ok ? '' : r.messages[key];
+      rows.push({ name, value, limit, ok, msg });
+      results[name] = value;
+      if (!ok) problems.push([name, msg]);
+      if (!ok && !message) message = msg;
       if (!ok && name === 'eye_found') break;
     }
   } finally { eyes.forEach(e => { e.p.free(); e.half.delete(); }); }
   const corneas = eyes.map(e => e.p.cornea && { ...e.p.cornea, cx: e.p.cornea.cx + e.ox, cy: e.p.cornea.cy + e.oy });
-  return { passed: !message, message: message || 'Photo OK.', results, rows, corneas, w: W, h: H };
+  return { passed: !message, message: message || 'Photo OK.', results, rows, problems, corneas, w: W, h: H };
 }

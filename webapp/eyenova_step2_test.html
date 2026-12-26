@@ -1858,7 +1858,7 @@ function rintake() {
     '<button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div>' +
     PH.map(([k, t, w]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'eye' ? ' · both eyes only, close up' : ' · one eye, with the macro lens') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo (live guidance)</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
       (k === 'eye' ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn sm" data-up="' + k + '" disabled>Upload</button>' : '') +
-      '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div></div>').join('') +
+      '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pr="' + k + '"></div><div data-pv="' + k + '"></div></div>').join('') +
     '</div><div class="sh-mut" style="margin-top:8px">Take photo opens the back camera with live guidance. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. iPhone Camera app (for comparison) opens the phone’s own camera at full quality, with no live guidance; the photo is checked after you take it. The anterior photo cannot come from the gallery. The eye photo can also come from the gallery and gets the same check. The test record notes how each photo was taken.</div></div>' +
     '<div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s" disabled>Submit to main doctor</button></div>');
   let pat = null; const ph = { eye:null, ant:null }, urls = [];
@@ -1871,8 +1871,10 @@ function rintake() {
   const accept = (k, file, w, h, chk) => {
     const v = shell().querySelector('[data-pv="' + k + '"]'), u = URL.createObjectURL(file); urls.push(u);
     v.innerHTML = '<img alt="" src="' + u + '" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--sh-line)">';
-    return file.arrayBuffer().then(buf => { ph[k] = { ok:true, buf, type:'image/jpeg', name:file.name, size:file.size, w, h, check:chk }; msg(shell().querySelector('[data-pm="' + k + '"]'), 'ok', 'Photo accepted (' + w + ' × ' + h + ').'); upd(); logInfo(); });
+    return file.arrayBuffer().then(async buf => { ph[k] = { ok:true, buf, type:'image/jpeg', name:file.name, size:file.size, w, h, check:chk }; msg(shell().querySelector('[data-pm="' + k + '"]'), 'ok', 'Photo accepted (' + w + ' × ' + h + ').'); await showRules(k, chk.rows); upd(); logInfo(); });
   };
+  // Every rule after a photo: ✓/✗, what to fix, the value and the limit
+  const showRules = async (k, rows) => { const el = shell().querySelector('[data-pr="' + k + '"]'); el.innerHTML = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; };
   const upd = () => { $('ri-s').disabled = !(pat && ph.eye && ph.ant && $('rf_chief').value.trim()); };
   mountPicker($('ri-pick'), p => { pat = p; upd(); });
   shell().querySelectorAll('.rchips').forEach(box => box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const t = $('rf_' + box.dataset.k); t.value = t.value.trim() ? t.value.replace(/[,\s]+$/, '') + ', ' + c.textContent : c.textContent; upd(); });
@@ -1896,11 +1898,11 @@ function rintake() {
   shell().querySelectorAll('[data-nc]').forEach(inp => inp.onchange = async () => {
     const k = inp.dataset.nc, f = inp.files[0], m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'); inp.value = ''; if (!f) return;
     ph[k] = null; staged[k] = null; upd(); v.innerHTML = ''; const up = shell().querySelector('[data-up="' + k + '"]'); if (up) up.disabled = true;
-    msg(m, 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
+    msg(m, 'info', 'Checking the photo… (the first time this downloads about 50 MB)'); showRules(k, null);
     let r; try { r = await (await step2()).checkFile(k, f, $('ri-lens').value, 'camera app'); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
     logInfo();
-    if (!r.passed) { msg(m, 'err', 'Retake: ' + esc(r.message)); return; }
-    await accept(k, f, r.w, r.h, { passed:true, message:r.message, results:r.results });
+    if (!r.passed) { msg(m, 'err', 'Retake: ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list)' : r.message)); await showRules(k, r.rows); return; }
+    await accept(k, f, r.w, r.h, { passed:true, message:r.message, results:r.results, rows:r.rows });
   });
   shell().querySelectorAll('[data-up]').forEach(btn => btn.onclick = async () => {
     const k = btn.dataset.up, f = staged[k], m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'); if (!f) return;
@@ -1909,8 +1911,8 @@ function rintake() {
     if (!basic.ok) { staged[k] = null; ph[k] = null; v.innerHTML = ''; msg(m, 'err', 'Photo not uploaded. ' + esc(basic.msg)); upd(); return; }
     let r; try { r = await (await step2()).checkFile(k, f, $('ri-lens').value); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
     logInfo();
-    if (!r.passed) { staged[k] = null; ph[k] = null; v.innerHTML = ''; msg(m, 'err', 'Photo not uploaded. ' + esc(r.message)); upd(); return; }
-    ph[k] = { ...basic, check:{ passed:true, message:r.message, results:r.results } }; msg(m, 'ok', 'Photo uploaded (' + basic.w + ' × ' + basic.h + ').'); upd();
+    if (!r.passed) { staged[k] = null; ph[k] = null; v.innerHTML = ''; msg(m, 'err', 'Photo not uploaded. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list)' : r.message)); await showRules(k, r.rows); upd(); return; }
+    ph[k] = { ...basic, check:{ passed:true, message:r.message, results:r.results } }; msg(m, 'ok', 'Photo uploaded (' + basic.w + ' × ' + basic.h + ').'); await showRules(k, r.rows); upd();
   });
   $('ri-s').onclick = async () => {
     $('ri-s').disabled = true;

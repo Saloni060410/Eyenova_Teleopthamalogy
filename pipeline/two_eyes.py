@@ -106,12 +106,15 @@ def check_two_eyes(bgr, finder, fit_cornea, cfg, final=True):
         ("shadow", lambda: each(eyes, rules.shadow, r)), ("glare", lambda: each(eyes, rules.glare, r)),
         ("colour", lambda: each(eyes, rules.colour, r)),
     ]
-    results = {}
+    results, problems = {}, []
     for name, fn in checks:
         if name == "resolution" and not final:
             continue
         ok, key, value = fn()
         results[name] = value
         if not ok:
-            return {"passed": False, "message": r["messages"][key], "results": results}
-    return {"passed": True, "message": "Photo OK.", "results": results}
+            problems.append((name, r["messages"][key]))
+            if name == "eye_found":
+                break
+    return {"passed": not problems, "message": problems[0][1] if problems else "Photo OK.",
+            "results": results, "problems": problems}

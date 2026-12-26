@@ -1,4 +1,4 @@
-"""Step 2 full pipeline: photo -> eye-finding model -> cornea oval -> rules -> PASS or one message.
+"""Step 2 full pipeline: photo -> eye-finding model -> cornea oval -> rules -> PASS, or the first message plus every failing rule.
 
 Uses the exported ONNX model (the same file the phone will run), so results
 here match the phone.
@@ -67,8 +67,8 @@ def fit_cornea(mask):
 def check_photo(bgr, finder, cfg, lens, final=True):
     masks, confidence = finder(bgr)
     cornea = fit_cornea(masks["cornea"])
-    passed, message, results = run_rules(Photo(bgr, masks, cornea, confidence), cfg, lens, final)
-    return {"passed": passed, "message": message, "results": results}
+    passed, message, results, problems = run_rules(Photo(bgr, masks, cornea, confidence), cfg, lens, final)
+    return {"passed": passed, "message": message, "results": results, "problems": problems}
 
 
 def main():
@@ -93,7 +93,10 @@ def main():
             continue
         r = check_photo(bgr, finder, cfg, args.lens) if args.photo == "anterior" else check_two_eyes(bgr, finder, fit_cornea, cfg)
         print(f"{os.path.basename(path)}: {'PASS' if r['passed'] else 'RETAKE'} - {r['message']}  {json.dumps(r['results'])}")
-        rows.append({"photo": os.path.basename(path), "passed": r["passed"], "message": r["message"], **r["results"]})
+        for name, text in r["problems"][1:]:
+            print(f"    also failed {name}: {text}")
+        rows.append({"photo": os.path.basename(path), "passed": r["passed"], "message": r["message"],
+                     "failed_rules": " ".join(n for n, _ in r["problems"]), **r["results"]})
     if args.csv and rows:
         keys = list(dict.fromkeys(k for row in rows for k in row))
         with open(args.csv, "w", newline="") as f:

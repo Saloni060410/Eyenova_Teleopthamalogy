@@ -111,7 +111,7 @@ export async function checkFile(kind, file, lens, source = 'gallery') {
   const cfg = await prepare(kind);
   const cam = await lensModel(file);
   if (source === 'camera app' && /front/i.test(cam)) {
-    const r = { passed: false, message: 'This photo was taken with the front camera. Switch to the back camera and take it again.', rows: [], w: 0, h: 0 };
+    const r = { passed: false, message: 'This photo was taken with the front camera. Switch to the back camera and take it again.', rows: [], problems: [], w: 0, h: 0 };
     logAttempt(kind, lens, cam, source, r); return r;
   }
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -119,6 +119,29 @@ export async function checkFile(kind, file, lens, source = 'gallery') {
   bmp.close();
   logAttempt(kind, lens, cam || source, source, result);
   return result;
+}
+
+/* ------------------------------------------------------------ the full list of rules */
+
+const LABELS = {
+  eye_found: 'Eye found', distance: 'Distance', resolution: 'Eye big enough (pixels)', position: 'Centred',
+  level: 'Phone level with the eyes', straight: 'Looking straight', gaze: 'Looking straight (gaze)', eyelid: 'Eyelid open',
+  focus: 'In focus (sharp)', brightness: 'Brightness', washed_out: 'Not washed out', shadow: 'No dark shadow',
+  glare: 'No glare on the eye', colour: 'Colour',
+};
+const escHTML = v => String(v === null || v === undefined ? '–' : typeof v === 'object' ? JSON.stringify(v) : v)
+  .replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** HTML list of every rule: ✓ or ✗, what to fix, the measured value and the limit. */
+export function ruleListHTML(rows, { dark = false } = {}) {
+  if (!rows || !rows.length) return '';
+  const bad = rows.filter(x => !x.ok).length, ok = dark ? '#6fdc8c' : '#1b7a3d', no = dark ? '#ff8a8a' : '#b42318', mut = dark ? '#9bb' : '#667';
+  const head = bad ? bad + ' of ' + rows.length + ' checks failed' : 'All ' + rows.length + ' checks passed';
+  return '<div style="font:600 13px -apple-system,Arial;margin:6px 0 4px">' + head + '</div>' +
+    '<table style="width:100%;border-collapse:collapse;font:12px -apple-system,Arial">' + rows.map(x =>
+      '<tr style="border-top:1px solid ' + (dark ? '#333' : '#e3e8ec') + '"><td style="padding:3px 4px;white-space:nowrap;color:' + (x.ok ? ok : no) + '">' + (x.ok ? '✓' : '✗') + ' ' + escHTML(LABELS[x.name] || x.name) + '</td>' +
+      '<td style="padding:3px 4px">' + (x.ok ? '' : '<b style="color:' + no + '">' + escHTML(x.msg) + '</b><br>') + '<span style="color:' + mut + '">' + escHTML(x.value) + ' (limit ' + escHTML(x.limit) + ')</span></td></tr>').join('') +
+    '</table>' + (rows.length === 1 && !rows[0].ok && rows[0].name === 'eye_found' ? '<div style="font:12px -apple-system,Arial;color:' + mut + '">The other checks need the eye to be found first.</div>' : '');
 }
 
 /* ------------------------------------------------------------ the screen */
@@ -135,21 +158,23 @@ const CSS = `
 .s2 .s2p{position:absolute;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:rgba(0,0,0,.82);font-size:12px;padding:8px 10px}
 .s2 .s2p table{width:100%;border-collapse:collapse}.s2 .s2p td{padding:2px 4px;border-bottom:1px solid #333;vertical-align:top}
 .s2 .s2p .y{color:#6fdc8c}.s2 .s2p .n{color:#ff7b7b}.s2 .s2p .m{color:#9bb}
+.s2 .sheet{position:absolute;z-index:3;left:0;right:0;bottom:0;max-height:78%;overflow:auto;background:#0a141c;word-break:break-word;padding:10px 12px 12px;border-radius:14px 14px 0 0}
+.s2 .sheet .again{width:100%;margin-top:10px;padding:12px;font-size:17px;font-weight:700;background:#1e8e4e;color:#fff}
 `;
 
 /** Opens the camera screen. Resolves with { file, w, h, check } for an accepted photo, or null if closed. */
 export function takePhoto({ kind, lens, title }) {
   if (!document.getElementById('s2css')) { const s = document.createElement('style'); s.id = 's2css'; s.textContent = CSS; document.head.appendChild(s); }
   const root = document.createElement('div'); root.className = 's2';
-  root.innerHTML = '<div class="top"><b></b><button data-x>Close</button></div><div class="stage"><video playsinline muted autoplay></video><canvas class="ov"></canvas><div class="msg">Loading the eye check… The first time this downloads about 50 MB.</div><div class="s2p" hidden></div></div>' +
+  root.innerHTML = '<div class="top"><b></b><button data-x>Close</button></div><div class="stage"><video playsinline muted autoplay></video><canvas class="ov"></canvas><div class="msg">Loading the eye check… The first time this downloads about 50 MB.</div><div class="s2p" hidden></div><div class="sheet" hidden></div></div>' +
     '<div class="bot"><button data-c class="shoot" disabled>Take photo</button><button data-p>Show measurements</button><button data-d>Download test record</button></div>';
   root.querySelector('.top b').textContent = title + (kind === 'ant' ? ' · lens +' + lens : '');
   document.body.appendChild(root);
-  const $ = s => root.querySelector(s), video = $('video'), ov = $('canvas.ov'), msgEl = $('.msg'), panel = $('.s2p');
+  const $ = s => root.querySelector(s), video = $('video'), ov = $('canvas.ov'), msgEl = $('.msg'), panel = $('.s2p'), sheet = $('.sheet');
   const say = (t, cls = '') => { msgEl.textContent = t; msgEl.className = 'msg ' + cls; };
 
   return new Promise(resolve => {
-    let stream = null, closed = false, busy = false, passSince = 0, camera = '', last = null, fps = 0, holdUntil = 0;
+    let stream = null, closed = false, busy = false, review = false, passSince = 0, camera = '', last = null, fps = 0, holdUntil = 0;
     const finish = v => { if (closed) return; closed = true; if (stream) stream.getTracks().forEach(t => t.stop()); root.remove(); resolve(v); };
     $('[data-x]').onclick = () => finish(null);
     $('[data-p]').onclick = () => { panel.hidden = !panel.hidden; $('[data-p]').textContent = panel.hidden ? 'Show measurements' : 'Hide measurements'; };
@@ -181,15 +206,20 @@ export function takePhoto({ kind, lens, title }) {
       if (result.passed) {
         say('Photo OK.', 'ok');
         canvas.toBlob(b => finish({ file: new File([b], 'camera-' + kind + '.jpg', { type: 'image/jpeg' }), w: result.w, h: result.h,
-          check: { passed: true, message: result.message, results: result.results } }), 'image/jpeg', 0.95);
+          check: { passed: true, message: result.message, results: result.results, rows: result.rows } }), 'image/jpeg', 0.95);
         return;
       }
-      say('Retake: ' + result.message, 'err'); holdUntil = performance.now() + 1800; passSince = 0; busy = false;
+      // Not accepted: stop the live check and show every rule, so the worker sees everything to fix at once.
+      review = true; passSince = 0;
+      say('Retake: ' + (result.problems.length > 1 ? result.problems.length + ' things to fix (list below)' : result.message), 'err');
+      sheet.innerHTML = ruleListHTML(result.rows, { dark: true }) + '<button class="again">Retake</button>';
+      sheet.hidden = false; $('[data-c]').disabled = true;
+      sheet.querySelector('.again').onclick = () => { sheet.hidden = true; sheet.innerHTML = ''; review = false; $('[data-c]').disabled = false; busy = false; };
     }
     // Take photo: checks the current picture at full size with every rule. Accepted if it passes, otherwise says why to retake.
     // It also takes the photo by itself once every rule has passed for about a second.
     $('[data-c]').onclick = async () => {
-      if (closed || !video.videoWidth) return;
+      if (closed || review || !video.videoWidth) return;
       while (busy) await new Promise(r => setTimeout(r, 30));
       if (!closed) finalCheck('button');
     };
@@ -197,7 +227,7 @@ export function takePhoto({ kind, lens, title }) {
     let cfg;
     async function loop() {
       if (closed) return;
-      if (!busy && video.readyState >= 2 && video.videoWidth) {
+      if (!busy && !review && video.readyState >= 2 && video.videoWidth) {
         busy = true;
         const t0 = performance.now(), s = PREVIEW_LONG_SIDE / Math.max(video.videoWidth, video.videoHeight);
         const pw = Math.round(video.videoWidth * Math.min(1, s)), ph = Math.round(video.videoHeight * Math.min(1, s));

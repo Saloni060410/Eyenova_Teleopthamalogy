@@ -207,7 +207,7 @@ const RULES = [
 ];
 
 /**
- * Checks one frame or photo (RGBA cv.Mat). final=false is the live preview: it skips the 800-pixel rule.
+ * Checks one frame or photo (RGBA cv.Mat). final=false is the live preview: it skips the resolution rule.
  * Returns { passed, message, results, rows, cornea }. message comes from the first failing rule,
  * as in Python; rows has every rule (also the ones after it) for the testing panel.
  */
@@ -215,17 +215,19 @@ export async function checkAnterior(rgba, cfg, lens, final) {
   const { masks, confidence } = await findEye(rgba);
   const cornea = fitCornea(masks.cornea, rgba.cols, rgba.rows);
   const p = new Photo(rgba, masks, cornea, confidence);
-  const results = {}, rows = []; let message = null;
+  const results = {}, rows = [], problems = []; let message = null;
   try {
     for (const [name, rule] of RULES) {
       if (name === 'resolution' && !final) continue;
       if (name !== 'eye_found' && !cornea) break;          // nothing to measure without a cornea
       const [ok, key, value, limit] = name === 'distance' ? rule(p, cfg, lens) : rule(p, cfg);
-      rows.push({ name, value, limit, ok });
-      if (!message) results[name] = value;
-      if (!ok && !message) message = cfg.messages[key];
+      const msg = ok ? '' : cfg.messages[key];
+      rows.push({ name, value, limit, ok, msg });
+      results[name] = value;
+      if (!ok) problems.push([name, msg]);
+      if (!ok && !message) message = msg;
       if (!ok && name === 'eye_found') break;
     }
   } finally { p.free(); }
-  return { passed: !message, message: message || 'Photo OK.', results, rows, cornea, w: rgba.cols, h: rgba.rows };
+  return { passed: !message, message: message || 'Photo OK.', results, rows, problems, cornea, w: rgba.cols, h: rgba.rows };
 }

@@ -64,7 +64,7 @@ def distance(p, cfg, lens):
 
 
 def resolution(p, cfg):
-    """Cornea at least 800 pixels wide in the final photo."""
+    """Cornea at least min_cornea_px pixels wide in the final photo."""
     px = p.cornea["major"]
     return px >= cfg["min_cornea_px"], "low_resolution", round(px)
 
@@ -197,19 +197,24 @@ RULES = [
 
 
 def run_rules(p, cfg, lens, final=True):
-    """Run the rules in order. Returns (passed, message, results).
+    """Run every rule. Returns (passed, message, results, problems).
 
-    final=False is for the live camera preview: it skips the 800-pixel check,
+    final=False is for the live camera preview: it skips the resolution check,
     because the preview is lower resolution than the photo.
-    The message is from the first failing rule; results holds every value
-    measured so far, for tuning.
+    The message is from the first failing rule (rules are in order of what to
+    fix first); problems lists every failing rule as (rule, message), so the
+    worker can see everything that is wrong at once; results holds every value
+    measured, for tuning. If no eye is found, nothing else can be measured.
     """
-    results = {}
+    results, problems = {}, []
     for name, rule in RULES:
         if name == "resolution" and not final:
             continue
         ok, key, value = rule(p, cfg, lens) if name == "distance" else rule(p, cfg)
         results[name] = value
         if not ok:
-            return False, cfg["messages"][key], results
-    return True, "Photo OK.", results
+            problems.append((name, cfg["messages"][key]))
+            if name == "eye_found":
+                break
+    message = problems[0][1] if problems else "Photo OK."
+    return not problems, message, results, problems
