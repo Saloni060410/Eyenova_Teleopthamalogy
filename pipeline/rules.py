@@ -1,9 +1,10 @@
 """Step 2 photo rules: everything except finding the eye.
 
 Each rule looks at the photo, the model's masks and the fitted cornea oval,
-and returns (passed, message_key, value). Rules run in a fixed order and the
-first one that fails gives the single message the health worker sees, so
-"move closer" comes before "too dark", and so on.
+and returns (passed, message_key, value). Rules run in a fixed order. Every
+rule is run and every failing one is listed; the first one that fails gives the
+main message the health worker sees, so "move closer" comes before "too dark",
+and so on.
 
 Thresholds live in rules_config.json. They are starting values to tune on
 real iPhone + macro lens photos.
@@ -70,7 +71,7 @@ def resolution(p, cfg):
 
 
 def position(p, cfg):
-    """Cornea centre inside the middle third of the photo, both ways."""
+    """Cornea centre inside the centre box of the photo (centre_box, both ways)."""
     lo, hi = cfg["centre_box"]
     x, y = p.cornea["cx"] / p.w, p.cornea["cy"] / p.h
     # Back camera, no mirroring: an eye left of centre in the picture means move the phone left.
@@ -92,7 +93,7 @@ def straight(p, cfg):
 
 
 def eyelid(p, cfg):
-    """At least 80% of the cornea visible.
+    """At least min_visible_cornea of the cornea visible.
 
     First guess, to verify on real photos: the eye opening is taken as the
     convex outline of the conjunctiva (the visible white), so the part of the
@@ -142,21 +143,21 @@ def brightness(p, cfg):
 
 
 def washed_out(p, cfg):
-    """No more than 20% of the cornea washed out (near white)."""
+    """No more than washed_out.max_frac of the cornea washed out (near white)."""
     r, region = cfg["washed_out"], p.iris()
     frac = float((p.gray[region] >= r["level"]).mean()) if region.any() else 0.0
     return frac <= r["max_frac"], "too_bright", round(frac, 3)
 
 
 def shadow(p, cfg):
-    """No more than 20% of the cornea in deep shadow."""
+    """No more than shadow.max_frac of the cornea in deep shadow."""
     r, region = cfg["shadow"], p.iris()
     frac = float((p.gray[region] <= r["level"]).mean()) if region.any() else 0.0
     return frac <= r["max_frac"], "too_dark", round(frac, 3)
 
 
 def glare(p, cfg):
-    """Bright white reflections on the cornea: no more than 5% of it."""
+    """Bright white reflections on the cornea: no more than glare.max_frac of it."""
     r, region = cfg["glare"], p.oval()
     hsv = cv2.cvtColor(p.bgr, cv2.COLOR_BGR2HSV)
     spot = (hsv[..., 2] >= r["level"]) & (hsv[..., 1] <= r["max_saturation"])

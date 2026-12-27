@@ -30,7 +30,7 @@ def merged_config(cfg):
 
 
 def each(eyes, rule, r):
-    """Run an anterior rule on both eyes; the first eye that fails gives the message."""
+    """Run an anterior rule on both eyes; values for both, and the first eye that fails gives the message."""
     out = [rule(p, r) for p, _ in eyes]
     values = [o[2] for o in out]
     for ok, key, _ in out:
