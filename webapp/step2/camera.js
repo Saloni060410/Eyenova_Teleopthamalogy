@@ -1,4 +1,4 @@
-/* Live camera screen for the two intake photos.
+/* Live camera screen for the intake photos (left eye, right eye, anterior).
  *
  * Opens the back camera only, checks the live picture several times a second and shows one message
  * at a time. When every rule has passed for about a second it takes the full-resolution picture,
@@ -65,7 +65,7 @@ export function downloadLog() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
 function logAttempt(kind, lens, camera, trigger, r) {
-  const row = { time: new Date().toISOString(), photo: kind === 'ant' ? 'anterior' : 'eye', lens: kind === 'ant' ? '+' + lens : '', camera, trigger,
+  const row = { time: new Date().toISOString(), photo: { ant: 'anterior', eyeL: 'left eye', eyeR: 'right eye' }[kind] || kind, lens: kind === 'ant' ? '+' + lens : '', camera, trigger,
     width: r.w, height: r.h, passed: r.passed ? 'yes' : 'no', message: r.message };
   r.rows.forEach(x => { row[x.name] = x.value; });
   addLog(row);
@@ -125,7 +125,7 @@ export async function checkFile(kind, file, lens, source = 'gallery') {
 
 const LABELS = {
   eye_found: 'Eye found', distance: 'Distance', resolution: 'Eye big enough (pixels)', position: 'Centred',
-  level: 'Phone level with the eyes', straight: 'Looking straight', gaze: 'Looking straight (gaze)', eyelid: 'Eyelid open',
+  in_frame: 'Whole eye in the photo', straight: 'Looking straight', gaze: 'Looking straight (gaze)', eyelid: 'Eyelid open',
   focus: 'In focus (sharp)', brightness: 'Brightness', washed_out: 'Not washed out', shadow: 'No dark shadow',
   glare: 'No glare on the eye', colour: 'Colour',
 };
@@ -253,7 +253,7 @@ export function takePhoto({ kind, lens, title }) {
         if (closed) return finish(null);
         video.srcObject = stream; await video.play().catch(() => {});
         $('[data-c]').disabled = false;
-        say(kind === 'ant' ? 'Point the camera at the eye.' : 'Point the camera at both eyes only, close up.');
+        say(kind === 'ant' ? 'Point the camera at the eye.' : 'Point the camera at the ' + (kind === 'eyeL' ? 'left' : 'right') + ' eye, with its eyelids.');
         loop();
       } catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); say(e.message || String(e), 'err'); }
     })();

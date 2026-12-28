@@ -1849,19 +1849,19 @@ const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const confirmClear = () => window.confirm('Delete all recorded test attempts on this phone?');
 function rintake() {
   const FLD = [['chief', 'Chief complaints'], ['systemic', 'Systemic illness History'], ['ocular', 'Ocular surgical history']];
-  const PH = [['eye', 'Eye photo', 'eye (the whole eye and eyelids)'], ['ant', 'Anterior segment photo', 'front of the eye (cornea, pupil, iris)']];
+  const PH = [['eyeL', 'Left eye photo', 'Take left'], ['eyeR', 'Right eye photo', 'Take right'], ['ant', 'Anterior segment photo', 'Take photo (live guidance)']];
   frame('Patient Intake · Remote', '<div id="ri-pick"></div><div class="sh-card"><div class="sh-mut" style="margin-bottom:8px">The header and footer of the main doctor are always shown and printed on the prescription.</div>' +
     '<div class="rxh" style="border:1px solid var(--sh-line);border-radius:10px;padding:10px"><img alt="" src="' + logoSrc() + '"><div><h2>EYE NOVA HOSPITAL</h2><div>C/o.Acheso Rural Healthcare Pvt. Ltd., Gondia Road, Amgaon, MH 441902</div></div><div class="rxd"><b>Dr. Shruti Doye (डॉ.श्रुती डोये)</b><br>M.B.B.S., M.S. (Ophthalmology) CCDR</div></div></div>' +
     FLD.map(([k, t]) => '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">' + t + ':</div><textarea id="rf_' + k + '" rows="' + (k === 'chief' ? 3 : 2) + '" style="width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px"></textarea><div class="rchips" data-k="' + k + '">' + window.__phr.items(k).map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div></div>').join('') +
     '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">Photos</div><div class="sh-grid2" style="grid-template-columns:1fr 1fr">' +
     '<div class="sh-row" style="gap:8px;margin-bottom:10px;align-items:center"><label class="f" style="margin:0">Macro lens power <select id="ri-lens">' + ['10', '20', '25', '30', '40', '50'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>+' + v + ' D (about ' + String(Math.round(1000 / v) / 10) + ' cm)</option>').join('') + '</select></label>' +
     '<button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div>' +
-    PH.map(([k, t, w]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'eye' ? ' · both eyes only, close up' : ' · one eye, with the macro lens') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo (live guidance)</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
-      (k === 'eye' ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn sm" data-up="' + k + '" disabled>Upload</button>' : '') +
+    PH.map(([k, t, b]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'ant' ? ' · one eye, with the macro lens' : ' · the patient’s ' + (k === 'eyeL' ? 'left' : 'right') + ' eye only, whole eye with eyelids') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">' + b + '</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
+      (k !== 'ant' ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn sm" data-up="' + k + '" disabled>Upload</button>' : '') +
       '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pr="' + k + '"></div><div data-pv="' + k + '"></div></div>').join('') +
-    '</div><div class="sh-mut" style="margin-top:8px">Take photo opens the back camera with live guidance. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. iPhone Camera app (for comparison) opens the phone’s own camera at full quality, with no live guidance; the photo is checked after you take it. The anterior photo cannot come from the gallery. The eye photo can also come from the gallery and gets the same check. The test record notes how each photo was taken.</div></div>' +
+    '</div><div class="sh-mut" style="margin-top:8px">Take left, Take right and Take photo open the back camera with live guidance. The eye photos are one eye each (the patient’s left eye, then the right eye), zoomed out so the whole eye and eyelids show; the app cannot tell left from right, so take each with its own button. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. iPhone Camera app (for comparison) opens the phone’s own camera at full quality, with no live guidance; the photo is checked after you take it. The anterior photo cannot come from the gallery. The left and right eye photos can also come from the gallery and get the same check. The test record notes how each photo was taken.</div></div>' +
     '<div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s" disabled>Submit to main doctor</button></div>');
-  let pat = null; const ph = { eye:null, ant:null }, urls = [];
+  let pat = null; const ph = { eyeL:null, eyeR:null, ant:null }, urls = [];
   const step2 = () => import('./step2/camera.js');
   $('ri-lens').onchange = () => localStorage.setItem('eyenovaLens', $('ri-lens').value);
   const logInfo = async () => { const n = (await step2()).logCount(); $('ri-logn').textContent = n + ' test attempt(s) recorded'; };
@@ -1875,11 +1875,11 @@ function rintake() {
   };
   // Every rule after a photo: ✓/✗, what to fix, the value and the limit
   const showRules = async (k, rows) => { const el = shell().querySelector('[data-pr="' + k + '"]'); el.innerHTML = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; };
-  const upd = () => { $('ri-s').disabled = !(pat && ph.eye && ph.ant && $('rf_chief').value.trim()); };
+  const upd = () => { $('ri-s').disabled = !(pat && ph.eyeL && ph.eyeR && ph.ant && $('rf_chief').value.trim()); };
   mountPicker($('ri-pick'), p => { pat = p; upd(); });
   shell().querySelectorAll('.rchips').forEach(box => box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const t = $('rf_' + box.dataset.k); t.value = t.value.trim() ? t.value.replace(/[,\s]+$/, '') + ', ' + c.textContent : c.textContent; upd(); });
   ['chief'].forEach(k => $('rf_' + k).oninput = upd);
-  const staged = { eye:null, ant:null };
+  const staged = { eyeL:null, eyeR:null, ant:null };
   function choose(k, f) {
     const m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'), up = shell().querySelector('[data-up="' + k + '"]');
     ph[k] = null; staged[k] = f; upd(); const u = URL.createObjectURL(f); urls.push(u);
@@ -1890,7 +1890,7 @@ function rintake() {
   shell().querySelectorAll('[data-cam]').forEach(btn => btn.onclick = async () => {
     const k = btn.dataset.cam, m = shell().querySelector('[data-pm="' + k + '"]');
     try {
-      const r = await (await step2()).takePhoto({ kind:k, lens:$('ri-lens').value, title:k === 'eye' ? 'Eye photo' : 'Anterior segment photo' });
+      const r = await (await step2()).takePhoto({ kind:k, lens:$('ri-lens').value, title:PH.find(x => x[0] === k)[1] });
       logInfo(); if (r) { staged[k] = null; const up = shell().querySelector('[data-up="' + k + '"]'); if (up) up.disabled = true; await accept(k, r.file, r.w, r.h, r.check); }
     } catch (e) { msg(m, 'err', 'The camera screen could not be opened: ' + esc(e.message || e)); }
   });
@@ -1919,7 +1919,7 @@ function rintake() {
     try {
       const v = k => $('rf_' + k).value.trim(), n = await Backend.next('tm'), ts = Date.now();
       const imp = window.__dx.rank(v('chief'), v('systemic'), v('ocular')).slice(0, 5);
-      const c = { id:'TM' + ts, no:'TM-' + String(n).padStart(4, '0'), pid:pat.pid, remoteUid:S.sess.uid, remoteName:S.sess.name, ts, chief:v('chief'), systemic:v('systemic'), ocular:v('ocular'), photoEye:ph.eye, photoAnt:ph.ant, impressions:imp, status:'New' };
+      const c = { id:'TM' + ts, no:'TM-' + String(n).padStart(4, '0'), pid:pat.pid, remoteUid:S.sess.uid, remoteName:S.sess.name, ts, chief:v('chief'), systemic:v('systemic'), ocular:v('ocular'), photoEyeL:ph.eyeL, photoEyeR:ph.eyeR, photoAnt:ph.ant, impressions:imp, status:'New' };
       await put('cases', c); urls.forEach(u => URL.revokeObjectURL(u));
       msg($('ri-m'), 'ok', 'Submitted. Case <b>' + c.no + '</b> is in the main doctor’s telemedicine queue. You can follow it under Queue.');
       setTimeout(() => go('rqueue'), 1800);
@@ -1952,7 +1952,7 @@ async function tmcase() {
   const TA = 'width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px';
   frame('Case ' + esc(c.no), '<div class="sh-card"><div class="sh-row"><h2 style="margin:0">' + esc(p ? patName(p) : c.pid) + '</h2>' + pill(c.status) + '</div><div class="sh-mut" style="margin-top:4px">' + (p ? [p.age ? 'Age ' + esc(p.age) : '', esc(p.sex || ''), esc(p.village), 'Mobile ' + esc(p.mobile)].filter(Boolean).join(' · ') + ' · ' : '') + 'Patient ID ' + esc(c.pid) + ' · sent by ' + esc(c.remoteName) + ' on ' + fmtDT(c.ts) + '</div></div>' +
     '<div class="sh-card">' + txt('Chief complaints', c.chief) + txt('Systemic illness History', c.systemic) + txt('Ocular surgical history', c.ocular) + '</div>' +
-    '<div class="sh-card"><h2>Photos</h2><div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + [['Eye', c.photoEye], ['Anterior segment', c.photoAnt]].map(([t, ph]) => '<div><div class="sh-mut"><b>' + t + '</b></div><img alt="' + t + '" data-big="1" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"></div>').join('') + '</div></div>' +
+    '<div class="sh-card"><h2>Photos</h2><div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + [['Left eye', c.photoEyeL], ['Right eye', c.photoEyeR], ['Eyes (both, older case)', c.photoEye], ['Anterior segment', c.photoAnt]].filter(x => x[1]).map(([t, ph]) => '<div><div class="sh-mut"><b>' + t + '</b></div><img alt="' + t + '" data-big="1" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"></div>').join('') + '</div></div>' +
     '<div id="tmAct"></div>');
   shell().querySelectorAll('[data-big]').forEach(im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; });
   const act = $('tmAct');
@@ -2014,7 +2014,7 @@ async function users() {
   $('bk').onclick = async () => {
     try {
       const out = { app:'eyenova', made:new Date().toISOString() };
-      for (const s of ['patients', 'visits', 'disp', 'bills', 'docs', 'rulev', 'cases']) out[s] = (await all(s)).map(r => r.buf ? Object.assign({}, r, { buf:b64(new Uint8Array(r.buf)) }) : r.photoEye ? Object.assign({}, r, { photoEye:Object.assign({}, r.photoEye, { buf:b64(new Uint8Array(r.photoEye.buf)) }), photoAnt:Object.assign({}, r.photoAnt, { buf:b64(new Uint8Array(r.photoAnt.buf)) }) }) : r);
+      for (const s of ['patients', 'visits', 'disp', 'bills', 'docs', 'rulev', 'cases']) out[s] = (await all(s)).map(r => r.buf ? Object.assign({}, r, { buf:b64(new Uint8Array(r.buf)) }) : r.photoAnt ? Object.assign({}, r, ...['photoEye', 'photoEyeL', 'photoEyeR', 'photoAnt'].filter(f => r[f]).map(f => ({ [f]:Object.assign({}, r[f], { buf:b64(new Uint8Array(r[f].buf)) }) }))) : r);
       download(new TextEncoder().encode(JSON.stringify(out)), 'eyenova_backup_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json'); msg($('bkm'), 'ok', 'Backup downloaded.');
     } catch (err) { msg($('bkm'), 'err', 'Backup failed: ' + esc(err.message || err)); }
   };

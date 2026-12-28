@@ -1,11 +1,12 @@
-/* Eye photo check: a close-up of both eyes only. Phone copy of pipeline/two_eyes.py.
+/* Eye photo check: one eye at a time (left, then right), the whole eye with its eyelids.
+ * Phone copy of pipeline/whole_eye.py.
  *
- * The photo is split in two along its long side, so each half holds one eye. The same eye-finding
- * model and rules as the anterior photo run on each half, plus checks on the pair. A whole-face
- * photo fails as "move closer", because the eyes are too small. Thresholds: "whole_eye" in
- * rules_config.json, which replaces the anterior values it names.
+ * The same eye-finding model and rules as the anterior photo run on the photo, with the "whole_eye"
+ * values from rules_config.json, plus two checks of its own: the whole eye is in the photo (the
+ * white of the eye is not cut off at the photo edge) and the patient looks straight (the cornea
+ * sits in the middle of the visible white). The app cannot tell a left eye from a right eye; the
+ * health worker picks "Take left" or "Take right".
  */
-import { cv } from './libs.js';
 import { findEye, fitCornea, Photo, RULE } from './anterior.js';
 
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -17,66 +18,50 @@ function mergedConfig(cfg) {
   return r;
 }
 
-/** Run an anterior rule on both eyes; the first eye that fails gives the message. */
-function each(eyes, rule, r) {
-  const out = eyes.map(e => rule(e.p, r)), bad = out.find(o => !o[0]);
-  return [!bad, bad ? bad[1] : null, out.map(o => o[2]), out[0][3]];
+/** The visible white's box [x0, y0, x1, y1], and which way the eye lies (0: across, x; 1: up-down, y). */
+function whiteExtent(p) {
+  const m = p.masks.conjunctiva, w = p.w; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < m.length; i++) if (m[i]) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x0 === Infinity) return [null, 0];
+  return [[x0, y0, x1, y1], x1 - x0 >= y1 - y0 ? 0 : 1];
 }
 
 export async function checkWholeEye(rgba, cfg, final) {
-  const r = mergedConfig(cfg), W = rgba.cols, H = rgba.rows, axis = W >= H ? 0 : 1;   // axis 0: side by side (x), 1: one above the other (y)
-  const rects = axis === 0 ? [new cv.Rect(0, 0, W >> 1, H), new cv.Rect(W >> 1, 0, W - (W >> 1), H)]
-                           : [new cv.Rect(0, 0, W, H >> 1), new cv.Rect(0, H >> 1, W, H - (H >> 1))];
-  const eyes = [];
-  for (const rc of rects) {
-    const view = rgba.roi(rc), half = view.clone(); view.delete();
-    const { masks, confidence } = await findEye(half);
-    eyes.push({ p: new Photo(half, masks, fitCornea(masks.cornea, rc.width, rc.height), confidence), half, ox: rc.x, oy: rc.y });
-  }
-  const centres = eyes.map(e => e.p.cornea ? [e.p.cornea.cx + e.ox, e.p.cornea.cy + e.oy] : null);
+  const r = mergedConfig(cfg), { masks, confidence } = await findEye(rgba);
+  const p = new Photo(rgba, masks, fitCornea(masks.cornea, rgba.cols, rgba.rows), confidence);
+  let box = null, axis = 0;
 
   const distance = () => {
-    const [lo, hi] = r.cornea_width_frac, fr = eyes.map(e => r3(e.p.cornea.major / Math.max(W, H))), lim = lo + '–' + hi + ' of the long side';
-    if (Math.min(...fr) < lo) return [false, 'too_far', fr, lim];
-    if (Math.max(...fr) > hi) return [false, 'too_close', fr, lim];
+    const [lo, hi] = r.cornea_width_frac, fr = r3(p.cornea.major / Math.max(p.w, p.h)), lim = lo + '–' + hi + ' of the long side';
+    if (fr < lo) return [false, 'too_far', fr, lim];
+    if (fr > hi) return [false, 'too_close', fr, lim];
     return [true, null, fr, lim];
   };
-  const resolution = () => { const px = Math.min(...eyes.map(e => e.p.cornea.major)); return [px >= r.min_cornea_px, 'low_resolution', Math.round(px), '≥ ' + r.min_cornea_px + ' px']; };
-  const position = () => {
-    const [lo, hi] = r.centre_box, x = (centres[0][0] + centres[1][0]) / 2 / W, y = (centres[0][1] + centres[1][1]) / 2 / H, v = [r3(x), r3(y)], lim = 'centre ' + lo + '–' + hi;
-    for (const [q, low, high] of [[x, 'move_left', 'move_right'], [y, 'move_up', 'move_down']]) {
-      if (q < lo) return [false, low, v, lim];
-      if (q > hi) return [false, high, v, lim];
-    }
-    return [true, null, v, lim];
+  const inFrame = () => {   // both ends of the white, along the eye's long side, stay off the photo edge
+    const lim = '≥ ' + r.min_edge_margin + ' from the edge';
+    if (!box) return [true, null, null, lim];
+    const size = axis === 0 ? p.w : p.h, m = r3(Math.min(box[axis], size - 1 - box[axis + 2]) / size);
+    return [m >= r.min_edge_margin, 'cut_off', m, lim];
   };
-  const level = () => {
-    const [a, b] = centres, t = Math.abs(b[1 - axis] - a[1 - axis]) / Math.max(Math.abs(b[axis] - a[axis]), 1);
-    return [t <= r.max_tilt, 'tilted', r3(t), '≤ ' + r.max_tilt];
-  };
-  const gaze = () => {   // where the cornea sits between the ends of the visible white, along the eye's long axis
-    const ts = eyes.map(e => {
-      const m = e.p.masks.conjunctiva, w = e.p.w; let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < m.length; i++) if (m[i]) { const q = axis === 0 ? i % w : (i / w) | 0; if (q < lo) lo = q; if (q > hi) hi = q; }
-      if (lo === Infinity) return 0.5;
-      return r3(((axis === 0 ? e.p.cornea.cx : e.p.cornea.cy) - lo) / Math.max(hi - lo, 1));
-    });
-    const [lo, hi] = r.gaze_centre;
-    return [ts.every(t => t >= lo && t <= hi), 'not_straight', ts, lo + '–' + hi];
+  const gaze = () => {      // where the cornea sits between the ends of the visible white
+    const [a, b] = r.gaze_centre, lim = a + '–' + b;
+    if (!box) return [true, null, 0.5, lim];
+    const lo = box[axis], hi = box[axis + 2], c = axis === 0 ? p.cornea.cx : p.cornea.cy, t = r3((c - lo) / Math.max(hi - lo, 1));
+    return [t >= a && t <= b, 'not_straight', t, lim];
   };
 
   const CHECKS = [
-    ['eye_found', () => each(eyes, RULE.eyeFound, r)], ['distance', distance], ['resolution', resolution],
-    ['position', position], ['level', level], ['straight', () => each(eyes, RULE.straight, r)], ['gaze', gaze],
-    ['eyelid', () => each(eyes, RULE.eyelid, r)], ['focus', () => each(eyes, RULE.focus, r)],
-    ['brightness', () => each(eyes, RULE.brightness, r)], ['washed_out', () => each(eyes, RULE.washedOut, r)],
-    ['shadow', () => each(eyes, RULE.shadow, r)], ['glare', () => each(eyes, RULE.glare, r)], ['colour', () => each(eyes, RULE.colour, r)],
+    ['eye_found', () => RULE.eyeFound(p, r)], ['distance', distance], ['in_frame', inFrame],
+    ['resolution', () => RULE.resolution(p, r)], ['position', () => RULE.position(p, r)],
+    ['straight', () => RULE.straight(p, r)], ['gaze', gaze], ['eyelid', () => RULE.eyelid(p, r)],
+    ['focus', () => RULE.focus(p, r)], ['brightness', () => RULE.brightness(p, r)], ['washed_out', () => RULE.washedOut(p, r)],
+    ['shadow', () => RULE.shadow(p, r)], ['glare', () => RULE.glare(p, r)], ['colour', () => RULE.colour(p, r)],
   ];
   const results = {}, rows = [], problems = []; let message = null;
   try {
+    [box, axis] = whiteExtent(p);
     for (const [name, fn] of CHECKS) {
       if (name === 'resolution' && !final) continue;
-      if (name !== 'eye_found' && centres.includes(null)) break;
       const [ok, key, value, limit] = fn();
       const msg = ok ? '' : r.messages[key];
       rows.push({ name, value, limit, ok, msg });
@@ -85,7 +70,6 @@ export async function checkWholeEye(rgba, cfg, final) {
       if (!ok && !message) message = msg;
       if (!ok && name === 'eye_found') break;
     }
-  } finally { eyes.forEach(e => { e.p.free(); e.half.delete(); }); }
-  const corneas = eyes.map(e => e.p.cornea && { ...e.p.cornea, cx: e.p.cornea.cx + e.ox, cy: e.p.cornea.cy + e.oy });
-  return { passed: !message, message: message || 'Photo OK.', results, rows, problems, corneas, w: W, h: H };
+  } finally { p.free(); }
+  return { passed: !message, message: message || 'Photo OK.', results, rows, problems, corneas: p.cornea ? [p.cornea] : [], w: p.w, h: p.h };
 }

@@ -5,8 +5,8 @@ with the new photo check in Patient Intake · Remote.
 
 - **Anterior segment photo**: live back camera only (no gallery). Runs `results/eye_finder.onnx` and the
   rules from `pipeline/rules.py` (JavaScript copy in `step2/anterior.js`).
-- **Eye photo**: a close-up of both eyes only. The photo is split in two and one eye must be found in each
-  half (`pipeline/two_eyes.py`, JavaScript copy in `step2/wholeeye.js`). Live camera or gallery.
+- **Left and right eye photos** ("Take left", "Take right"): one eye each, the whole eye with its eyelids
+  (`pipeline/whole_eye.py`, JavaScript copy in `step2/wholeeye.js`). Live camera, iPhone Camera app or gallery.
 - Lens picker (+10/+20/+25/+30/+40/+50), testing panel ("Show measurements") and a CSV record of every attempt.
 - Thresholds come from `pipeline/rules_config.json`, the same file the Python check reads.
 
