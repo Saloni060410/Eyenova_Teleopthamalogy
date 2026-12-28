@@ -2,9 +2,13 @@
   "_note": "Starting values from saloni's step 2 table (24 Dec). All of them are first guesses to tune on real iPhone + macro lens photos. 26 Dec: framing rules eased (distance about +/-25%, centring, looking straight, tilt, eye size, eyelid, brightness) on saloni's request after good iPhone photos were refused; focus eased (anterior 100 to 70; eye photo 50 to 20, because saloni's sharp sample eye photo scored 21 to 65); glare, washed out, shadow, colour and eye found unchanged.",
 
   "lenses": {
+    "_note": "Working distance = 100 / power cm. The cornea's size in the photo grows in step with the lens power (about 0.875% of the long side per dioptre at the centre), so each range is about 0.70 to 1.37 times that centre. +25/+30/+40 kept from 26 Dec; +10/+20/+50 added 28 Dec on the same scale.",
+    "10": {"distance_cm": 10.0, "cornea_width_frac": [0.06, 0.12]},
+    "20": {"distance_cm": 5.0, "cornea_width_frac": [0.12, 0.24]},
     "25": {"distance_cm": 4.0, "cornea_width_frac": [0.16, 0.31]},
     "30": {"distance_cm": 3.3, "cornea_width_frac": [0.18, 0.36]},
-    "40": {"distance_cm": 2.5, "cornea_width_frac": [0.24, 0.48]}
+    "40": {"distance_cm": 2.5, "cornea_width_frac": [0.24, 0.48]},
+    "50": {"distance_cm": 2.0, "cornea_width_frac": [0.31, 0.60]}
   },
 
   "eye_found": {"min_cornea_area_frac": 0.01, "min_confidence": 0.80},

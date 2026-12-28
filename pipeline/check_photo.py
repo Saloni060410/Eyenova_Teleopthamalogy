@@ -76,7 +76,7 @@ def main():
     ap.add_argument("photos", nargs="+")
     ap.add_argument("--model", required=True, help="eye_finder.onnx from training/export_onnx.py")
     ap.add_argument("--photo", default="anterior", choices=["anterior", "eye"], help="anterior close-up, or eye photo (both eyes)")
-    ap.add_argument("--lens", choices=["25", "30", "40"], help="macro lens power (anterior photo)")
+    ap.add_argument("--lens", choices=["10", "20", "25", "30", "40", "50"], help="macro lens power in dioptres (anterior photo)")
     ap.add_argument("--config", default=os.path.join(HERE, "rules_config.json"))
     ap.add_argument("--csv", help="also save one row per photo here")
     args = ap.parse_args()

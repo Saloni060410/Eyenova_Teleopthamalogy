@@ -7,7 +7,7 @@ with the new photo check in Patient Intake · Remote.
   rules from `pipeline/rules.py` (JavaScript copy in `step2/anterior.js`).
 - **Eye photo**: a close-up of both eyes only. The photo is split in two and one eye must be found in each
   half (`pipeline/two_eyes.py`, JavaScript copy in `step2/wholeeye.js`). Live camera or gallery.
-- Lens picker (+25/+30/+40), testing panel ("Show measurements") and a CSV record of every attempt.
+- Lens picker (+10/+20/+25/+30/+40/+50), testing panel ("Show measurements") and a CSV record of every attempt.
 - Thresholds come from `pipeline/rules_config.json`, the same file the Python check reads.
 
 Front camera: the page asks for the back camera, checks which camera opened and shows an error if it is the front one.
