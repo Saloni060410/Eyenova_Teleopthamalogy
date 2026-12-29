@@ -25,7 +25,8 @@ export async function prepare(kind) {
 
 /* ------------------------------------------------------------ back camera only */
 
-export async function openBackCamera() {
+/** lens 'iphone': the phone's own macro, which is its Ultra Wide camera. Any other lens: the main camera, under the clip-on lens. */
+export async function openBackCamera(lens) {
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || !window.isSecureContext) throw new Error('This browser cannot open the camera here.');
   const size = { width: { ideal: 4032 }, height: { ideal: 3024 } };
   const open = video => navigator.mediaDevices.getUserMedia({ video, audio: false });
@@ -36,8 +37,10 @@ export async function openBackCamera() {
     if (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') throw new Error('No back camera was found. Use a phone and its back camera.');
     throw new Error('The camera could not be opened.');
   }
-  // iPhone: use the main "Back Camera" (the macro lens clips over it), not the multi-camera that switches lenses by itself.
-  const main = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && /^back camera$/i.test(d.label.trim()));
+  // iPhone: name the camera, because the multi-camera switches lenses by itself.
+  const name = lens === 'iphone' ? /^back ultra wide camera$/i : /^back camera$/i;
+  const main = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && name.test(d.label.trim()));
+  if (lens === 'iphone' && !main) { stream.getTracks().forEach(t => t.stop()); throw new Error('The iPhone macro camera was not found on this phone. Choose the power of the clip-on macro lens instead.'); }
   if (main && stream.getVideoTracks()[0].getSettings().deviceId !== main.deviceId) {
     stream.getTracks().forEach(t => t.stop());
     stream = await open({ deviceId: { exact: main.deviceId }, ...size });
@@ -66,7 +69,7 @@ export function downloadLog() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
 function logAttempt(kind, lens, camera, trigger, r) {
-  const row = { time: new Date().toISOString(), photo: { ant: 'anterior', antL: 'left anterior', antR: 'right anterior', eyeL: 'left eye', eyeR: 'right eye' }[kind] || kind, lens: isAnt(kind) ? '+' + lens : '', camera, trigger,
+  const row = { time: new Date().toISOString(), photo: { ant: 'anterior', antL: 'left anterior', antR: 'right anterior', eyeL: 'left eye', eyeR: 'right eye' }[kind] || kind, lens: lens === 'iphone' ? 'iPhone macro' : isAnt(kind) ? '+' + lens : '', camera, trigger,
     width: r.w, height: r.h, passed: r.passed ? 'yes' : 'no', message: r.message };
   r.rows.forEach(x => { row[x.name] = x.value; });
   addLog(row);

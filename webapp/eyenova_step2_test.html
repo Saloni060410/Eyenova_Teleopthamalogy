@@ -3118,7 +3118,7 @@ const EYE_CLICKS = { steps:10, hold:900, wait:1500, relax:9000, small:58, near:1
 async function eyeCamera(kind, side, opt) {
   const K = EYE_FRAME[kind], md = navigator.mediaDevices; if (!md || !md.getUserMedia || !window.isSecureContext) throw Object.assign(new Error('This browser cannot open the camera here.'), { name:'NoCamera' });
   const facing = 'environment'; let stream = null, lamp = null;      // back camera only
-  const open = async () => { stream = (await opt.check.openBackCamera()).stream; };      // the main back camera, the one the clip-on lens sits on
+  const open = async () => { stream = (await opt.check.openBackCamera(opt.lens)).stream; };      // the main back camera, the one the clip-on lens sits on; for the iPhone's own macro its Ultra Wide camera
   await open();
   const box = document.createElement('div'), marks = Array.from({ length:60 }, (_, i) => '<line x1="50" y1="1" x2="50" y2="5" transform="rotate(' + i * 6 + ' 50 50)"/>').join(''); box.id = 'pnlEyeCamera'; box.className = 'ring';
   box.innerHTML = '<video id="vidEye" autoplay playsinline muted></video><div class="ec-hole" id="pnlEyeHole"><svg class="ec-marks" id="pnlEyeMarks" viewBox="0 0 100 100" aria-hidden="true">' + marks + '<circle id="pnlEyeDot" cx="50" cy="3" r="3.2" style="display:none"/></svg></div><div class="ec-box" id="pnlEyeBox" hidden><i></i><i></i><i></i><i></i></div>' +
@@ -3362,7 +3362,7 @@ function realEye(picture, c) {
 const EYES = { R:'right', L:'left' };
 const PHOTO_KEYS = ['eyeR', 'antR', 'eyeL', 'antL'];
 const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
-const cmOf = v => String(Math.round(1000 / v) / 10), lensLabel = v => '+' + v + ' D (about ' + cmOf(v) + ' cm)';
+const cmOf = v => v === 'iphone' ? '2.5' : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
 const capital = s => s[0].toUpperCase() + s.slice(1);
 
 /* the lens choice, the eye buttons, the two photos of each eye and the extra views. phone: the four-step screen */
@@ -3374,7 +3374,7 @@ function intakePhotosHTML(phone) {
   };
   const cards = s => card('eye' + s, 1, 'Eye photo', 'The whole eye with both eyelids') + card('ant' + s, 2, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
   const sides = '<button type="button" class="sh-btn" data-side="R">Right eye</button><button type="button" class="sh-btn ghost" data-side="L">Left eye</button>';
-  const lens = '<label class="ri-lens"><span>Macro lens</span><select id="ri-lens">' + ['10', '20', '25', '30', '40', '50'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>+' + v + ' D · ' + cmOf(v) + ' cm</option>').join('') + '</select></label>';
+  const lens = '<label class="ri-lens"><span>Macro lens</span><select id="ri-lens">' + ['10', '20', '25', '30', '40', '50', 'iphone'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>' + (v === 'iphone' ? 'iPhone macro lens' : lensName(v) + ' · ' + cmOf(v) + ' cm') + '</option>').join('') + '</select></label>';
   const views = '<div class="sh-row"><label class="f">View<select id="op-t">' + OPT_VIEWS.map(o => '<option>' + o + '</option>').join('') + '</select></label><label class="f">Eye<select id="op-e"><option value="R">Right eye</option><option value="L">Left eye</option></select></label></div>' +
     '<div class="ri-two" style="margin-top:10px"><label class="sh-btn ghost sm ri-file">📷 Take photo<input type="file" accept="image/*" capture="environment" hidden id="op-cam"></label><label class="sh-btn ghost sm ri-file">From gallery<input type="file" accept="image/jpeg,image/png" hidden id="op-gal"></label></div><div id="op-m" style="margin-top:8px"></div><div id="op-list" class="wz-thumbs"></div>';
   const record = '<div class="ri-record"><button type="button" id="ri-log">Download test record</button><button type="button" id="ri-logx">Clear</button><span id="ri-logn"></span></div>';
@@ -3452,7 +3452,7 @@ function intakePhotos(phone, changed) {
       msg(m, 'info', 'Getting ready… (the first time this downloads about 50 MB)');
       const check = await step2(), cfg = await check.prepare(k), ant = k.startsWith('ant');
       const got = await eyeCamera(ant ? 'ant' : 'eye', capital(EYES[k.slice(-1)]), { check, cfg, lens:lens(),
-        tip:'With the macro lens on, hold the phone about <b>' + cmOf(lens()) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
+        tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens()) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
       if (!got) { m.innerHTML = before; return; }
       clear(k); msg(m, 'info', 'Checking the photo…'); await pause();
       const res = await check.checkPicture(k, got.full, lens(), { camera:'live camera', trigger:got.how, realEye });
@@ -3497,7 +3497,7 @@ function intakePhotos(phone, changed) {
     missing:() => { const k = missingKey(); return k ? 'Take the ' + EYES[k.slice(-1)] + ' eye ' + (k.startsWith('eye') ? 'photo' : 'anterior segment photo') : ''; },
     showMissing:() => { const k = missingKey(); if (k) showSide(k.slice(-1)); },
     summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two">' + ['eye', 'ant'].map(t => ph[t + s] ? '<img alt="' + EYE_FRAME[t].title + '" src="' + urlOf(ph[t + s]) + '">' : '<span class="sh-mut">' + EYE_FRAME[t].title + ' missing</span>').join('') + '</div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
-    data:() => ({ lens:'+' + lens() + ' D', photoEyeL:ph.eyeL, photoAntL:ph.antL, photoEyeR:ph.eyeR, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })) }),
+    data:() => ({ lens:lensName(lens()), photoEyeL:ph.eyeL, photoAntL:ph.antL, photoEyeR:ph.eyeR, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })) }),
   };
 }
 /* remote doctor: patient intake. Only a phone (iPhone or Android phone) gets the four-step screen; laptop, Mac and tablet keep the full page. */

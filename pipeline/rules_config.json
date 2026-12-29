@@ -8,7 +8,9 @@
     "25": {"distance_cm": 4.0, "cornea_width_frac": [0.16, 0.31]},
     "30": {"distance_cm": 3.3, "cornea_width_frac": [0.18, 0.36]},
     "40": {"distance_cm": 2.5, "cornea_width_frac": [0.24, 0.48]},
-    "50": {"distance_cm": 2.0, "cornea_width_frac": [0.31, 0.60]}
+    "50": {"distance_cm": 2.0, "cornea_width_frac": [0.31, 0.60]},
+    "_iphone": "iphone = the phone's own macro (Ultra Wide camera, no clip-on lens), added 29 Dec. An 11.7 mm cornea at 2.5 cm fills about 0.176 of the long side (13 mm equivalent lens); the range is 0.70 to 1.37 times that. Calculated, not yet checked on a phone.",
+    "iphone": {"distance_cm": 2.5, "cornea_width_frac": [0.12, 0.24]}
   },
 
   "eye_found": {"min_cornea_area_frac": 0.01, "min_confidence": 0.80},

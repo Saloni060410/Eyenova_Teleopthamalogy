@@ -10,7 +10,8 @@ on a laptop one page. Added to its photo part:
   Submit (laptop) stay blocked until all four pass:
   - **Eye photo**: the whole eye with its eyelids. Guided camera or gallery (same check).
   - **Anterior photo**: the macro-lens close-up. Guided camera only.
-- **Macro lens** power; changing it clears the photos taken with the old one.
+- **Macro lens**: the power of the clip-on lens, or **iPhone macro lens**, which opens the phone's own Ultra Wide
+  camera instead of the main one (no clip-on lens; iPhones with macro only). Changing it clears the photos taken with the old one.
 - **Guided camera** (`eyeCamera` in the page): the circle with the yellow dot; 10 pictures are taken by
   themselves and joined. Back camera only (the front camera gives an error), no zoom.
   Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
