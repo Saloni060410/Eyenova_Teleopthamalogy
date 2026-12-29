@@ -234,21 +234,24 @@
   /* dashboard */
   .sh-sec { margin:6px 0 26px; }
   .sh-sec > h2 { text-transform:uppercase; letter-spacing:.08em; font-size:13px; color:var(--sh-teald); border-bottom:2px solid var(--sh-line); padding-bottom:6px; margin-bottom:14px; }
-  .wz-steps { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
-  .wz-st { border:1px solid var(--sh-line); background:#fff; border-radius:20px; padding:6px 12px; font:700 13px Arial,Helvetica,sans-serif; color:var(--sh-mut); cursor:pointer; }
-  .wz-st[disabled] { opacity:.55; cursor:default; }
-  .wz-st.done { color:#1b6b3a; border-color:#9fd3b0; background:#f4fbf6; }
-  .wz-st.done::before { content:"✓ "; }
-  .wz-st.cur { background:var(--sh-navy); color:#fff; border-color:var(--sh-navy); }
+  .wz-steps { display:flex; justify-content:space-between; margin:4px 0 18px; padding:14px 6px 12px; background:#fff; border:1px solid var(--sh-line); border-radius:14px; }
+  .wz-st { flex:1 1 0; min-width:0; position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; background:none; border:0; padding:0; cursor:pointer; font:700 12px Arial,Helvetica,sans-serif; color:#8aa0ac; }
+  .wz-st[disabled] { cursor:default; }
+  .wz-st + .wz-st::before { content:""; position:absolute; top:17px; right:calc(50% + 20px); left:calc(-50% + 20px); height:3px; border-radius:2px; background:#d5e3e8; }
+  .wz-st.done + .wz-st::before, .wz-st.done + .wz-st.cur::before { background:#2e9e5b; }
+  .wz-dot { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:15px; background:#fff; border:2px solid #d5e3e8; color:#8aa0ac; box-sizing:border-box; }
+  .wz-st.done { color:#1b6b3a; } .wz-st.done .wz-dot { background:#2e9e5b; border-color:#2e9e5b; color:#fff; }
+  .wz-st.cur { color:var(--sh-teald); } .wz-st.cur .wz-dot { background:var(--sh-teal); border-color:var(--sh-teal); color:#fff; box-shadow:0 0 0 5px rgba(15,139,141,.18); }
+  .wz-lab { text-align:center; line-height:1.2; overflow-wrap:normal; word-break:normal; hyphens:none; }
+  @media (max-width:480px) { .wz-steps { padding:12px 2px 10px; } .wz-lab { font-size:10px; letter-spacing:-.1px; } .wz-dot { width:30px; height:30px; font-size:13px; } .wz-st + .wz-st::before { top:14px; right:calc(50% + 17px); left:calc(-50% + 17px); } }
   .wz-nav { display:flex; gap:10px; align-items:center; justify-content:space-between; background:#fff; border:1px solid var(--sh-line); border-radius:14px; padding:10px 14px; box-shadow:0 2px 10px rgba(11,58,91,.06); margin-bottom:16px; }
   .wz-nav #wz-why { flex:1; text-align:center; }
+  .wz-nav .sh-btn { border-radius:22px; padding:10px 22px; }
   .wz-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   @media (max-width:700px) { .wz-two { grid-template-columns:1fr; } }
   .wz-ph { border:1px solid var(--sh-line); border-radius:10px; padding:12px; min-width:0; overflow-wrap:anywhere; }
   .wz-ph.ok { border-color:#9fd3b0; background:#f4fbf6; }
-  .wz-lock { opacity:.45; pointer-events:none; }
   .wz-badge { font-size:13px; font-weight:400; color:#1b6b3a; margin-left:6px; }
-  .sh-btn.wz-pick.sel, .sh-btn.wz-pick.sel:hover { background:var(--sh-navy); color:#fff; border-color:var(--sh-navy); }
   .wz-thumbs { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
   .wz-th { width:150px; font-size:12px; }
   .wz-th img { width:150px; height:112px; object-fit:cover; border-radius:8px; border:1px solid var(--sh-line); display:block; margin-bottom:4px; cursor:zoom-in; }
@@ -1867,7 +1870,7 @@ const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const confirmClear = () => window.confirm('Delete all recorded test attempts on this phone?');
 function rintake() {
   const FLD = [['chief', 'Chief complaints'], ['systemic', 'Systemic illness History'], ['ocular', 'Ocular surgical history']];
-  const STEPS = ['Patient', 'Complaints', 'Lens power', 'Eye photos', 'Optional photos', 'Summary'];
+  const STEPS = ['Patient', 'Complaints', 'Lens power', 'Eye photos', 'Optional', 'Summary'];
   const EYE = { L:'left', R:'right' }, PK = ['eyeL', 'antL', 'eyeR', 'antR'];
   const TITLE = { eyeL:'Left eye photo', antL:'Left anterior photo', eyeR:'Right eye photo', antR:'Right anterior photo' };
   const OPT = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
@@ -1890,8 +1893,8 @@ function rintake() {
     '<div data-step="3" hidden><div class="sh-card"><h2>Macro lens power</h2><label class="f" style="max-width:340px">Dioptre power of the clip-on lens<select id="ri-lens">' + ['10', '20', '25', '30', '40', '50'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>' + lensLabel(v) + '</option>').join('') + '</select></label>' +
     '<div class="sh-mut" style="margin-top:10px">The anterior photos are checked for this lens. Hold the phone about the distance shown from the eye. The phone remembers your choice.</div></div></div>' +
     /* 4 eye photos */
-    '<div data-step="4" hidden><div class="sh-card"><h2>Which eye first?</h2><div class="sh-row"><button class="sh-btn ghost wz-pick" data-first="L">Left eye first</button><button class="sh-btn ghost wz-pick" data-first="R">Right eye first</button></div><div class="sh-mut" style="margin-top:8px" id="wz-firstm">Each eye needs two photos: the eye photo and the anterior photo. The app cannot tell left from right, so take each photo with its own eye’s buttons.</div></div>' +
-    '<div id="wz-eyes" hidden>' + eyeCard('L') + eyeCard('R') + '</div>' +
+    '<div data-step="4" hidden><div class="sh-card"><h2>Eye photos</h2><div class="sh-mut">Each eye needs two photos: the eye photo and the anterior photo. Take them in any order; all four must pass to go on. The app cannot tell left from right, so use each eye’s own buttons.</div></div>' +
+    eyeCard('L') + eyeCard('R') +
     '<div class="sh-card"><div class="sh-mut">The photo button opens the back camera with live guidance: follow the message, then press the green Take photo button, or hold still and it takes the photo by itself once every check passes. iPhone Camera app opens the phone’s own camera at full quality; the photo is checked after you take it. The eye photo can also come from the gallery. Anterior photos cannot.</div>' +
     '<div class="sh-row" style="gap:8px;margin-top:10px;align-items:center"><button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div></div></div>' +
     /* 5 optional */
@@ -1901,9 +1904,9 @@ function rintake() {
     '<div id="op-m" style="margin-top:8px"></div><div id="op-list" class="wz-thumbs"></div></div></div>' +
     /* 6 summary */
     '<div data-step="6" hidden><div id="wz-sum"></div><div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s">Submit to main doctor</button></div></div>' +
-    '<div class="wz-nav"><button class="sh-btn ghost" id="wz-back">Back</button><span class="sh-mut" id="wz-why"></span><button class="sh-btn" id="wz-next">Next</button></div>');
+    '<div class="wz-nav"><button class="sh-btn ghost" id="wz-back">‹ Back</button><span class="sh-mut" id="wz-why"></span><button class="sh-btn" id="wz-next">Next ›</button></div>');
 
-  let pat = null, step = 1, first = null; const ph = { eyeL:null, antL:null, eyeR:null, antR:null }, staged = { eyeL:null, eyeR:null }, extras = [], urls = [];
+  let pat = null, step = 1; const ph = { eyeL:null, antL:null, eyeR:null, antR:null }, staged = { eyeL:null, eyeR:null }, extras = [], urls = [];
   const step2 = () => import('./step2/camera.js');
   const q = s => shell().querySelector(s), qa = s => shell().querySelectorAll(s);
   const lens = () => $('ri-lens').value;
@@ -1913,17 +1916,12 @@ function rintake() {
   const reach = n => { for (let i = 1; i < n; i++) if (!DONE[i]()) return false; return true; };
   /* the step bar, Back / Next, and which eye card is open */
   const nav = () => {
-    $('wz-steps').innerHTML = STEPS.map((t, i) => { const n = i + 1, cls = n === step ? 'cur' : n < step || (reach(n) && DONE[n]()) ? 'done' : ''; return '<button class="wz-st ' + cls + '" data-go="' + n + '"' + (reach(n) ? '' : ' disabled') + '>' + n + ' ' + t + '</button>'; }).join('');
+    $('wz-steps').innerHTML = STEPS.map((t, i) => { const n = i + 1, cls = n === step ? 'cur' : n < step || (reach(n) && DONE[n]()) ? 'done' : ''; return '<button class="wz-st ' + cls + '" data-go="' + n + '"' + (reach(n) ? '' : ' disabled') + '><span class="wz-dot">' + (cls === 'done' ? '✓' : n) + '</span><span class="wz-lab">' + t + '</span></button>'; }).join('');
     qa('#wz-steps [data-go]').forEach(b => b.onclick = () => goStep(+b.dataset.go));
     $('wz-back').style.visibility = step === 1 ? 'hidden' : 'visible'; $('wz-next').hidden = step === 6;
     const ok = DONE[step]() || step === 6; $('wz-next').disabled = !ok; $('wz-why').textContent = ok || step === 6 ? '' : WHY[step] || '';
     $('ri-s').disabled = !reach(6);
-    if (first) {
-      const other = first === 'L' ? 'R' : 'L';
-      q('[data-eye="' + other + '"]').classList.toggle('wz-lock', !eyeDone(first));
-      ['L', 'R'].forEach(s => { q('[data-eb="' + s + '"]').textContent = eyeDone(s) ? '✓ done' : s === other && !eyeDone(first) ? 'next, after the ' + EYE[first] + ' eye' : ''; });
-      qa('[data-first]').forEach(b => { b.classList.toggle('sel', b.dataset.first === first); b.disabled = PK.some(k => ph[k]); });
-    }
+    ['L', 'R'].forEach(s => { q('[data-eb="' + s + '"]').textContent = eyeDone(s) ? '✓ both photos done' : (ph['eye' + s] || ph['ant' + s] ? '1 of 2 photos done' : ''); });
   };
   const goStep = n => { if (!reach(n)) return; step = n; qa('[data-step]').forEach(d => d.hidden = +d.dataset.step !== n); if (n === 6) summary(); nav(); shell().scrollTop = 0; };
   $('wz-next').onclick = () => goStep(step + 1); $('wz-back').onclick = () => goStep(step - 1);
@@ -1936,10 +1934,6 @@ function rintake() {
   $('ri-lens').onchange = () => { localStorage.setItem('eyenovaLens', lens()); showLens(); }; showLens();
 
   /* 4 eye photos */
-  qa('[data-first]').forEach(b => b.onclick = () => {
-    first = b.dataset.first; const box = $('wz-eyes'); box.hidden = false; box.prepend(q('[data-eye="' + first + '"]'));
-    $('wz-firstm').textContent = 'Start with the ' + EYE[first] + ' eye: its eye photo, then its anterior photo. The ' + EYE[first === 'L' ? 'R' : 'L'] + ' eye opens after that.'; nav();
-  });
   const logInfo = async () => { const n = (await step2()).logCount(); $('ri-logn').textContent = n + ' test attempt(s) recorded'; };
   $('ri-log').onclick = async () => { if (!(await step2()).downloadLog()) $('ri-logn').textContent = 'No test attempts recorded yet.'; };
   $('ri-logx').onclick = async () => { if (confirmClear()) { (await step2()).clearLog(); logInfo(); } };

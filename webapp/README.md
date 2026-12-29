@@ -3,7 +3,7 @@
 A copy of the EyeNova prototype (`working copy/eyenova_prescription_printonlynotes.html`, left untouched)
 with the new photo check in Patient Intake · Remote.
 
-Patient Intake · Remote is a 6-step screen with Back and Next at the end of each step:
+Patient Intake · Remote is a 6-step screen (a bar of connected circles at the top) with Back and Next at the end of each step:
 1 patient, 2 complaints, 3 macro lens power, 4 eye photos, 5 optional photos, 6 summary and submit.
 
 - **Step 4, per eye** (the worker picks which eye first; the other eye opens once the first is done):
