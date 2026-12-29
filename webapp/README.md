@@ -6,7 +6,7 @@ with the new photo check in Patient Intake · Remote.
 Patient Intake · Remote is a 6-step screen (a bar of connected circles at the top) with Back and Next at the end of each step:
 1 patient, 2 complaints, 3 macro lens power, 4 eye photos, 5 optional photos, 6 summary and submit.
 
-- **Step 4, per eye**, in any order (all four photos must pass to go on):
+- **Step 4**: Left eye and Right eye buttons; each opens that eye's two photos (any order; both eyes must pass to go on):
   - **Eye photo**: the whole eye with its eyelids (`pipeline/whole_eye.py`, JavaScript copy in
     `step2/wholeeye.js`). Live camera, iPhone Camera app or gallery.
   - **Anterior photo**: the macro-lens close-up (`pipeline/rules.py`, JavaScript copy in `step2/anterior.js`).
