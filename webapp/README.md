@@ -1,6 +1,6 @@
 # Step 2 phone test page
 
-A copy of `eyenova_sir_made.html` (the original is not in this repo and is left untouched) with the step 2
+A copy of `working copy/eyenova_sir_made.html` (the original is left untouched) with the step 2
 photo check in Patient Intake · Remote. It keeps that page's OpenCV Haar eye detector and guided camera.
 
 Patient Intake · Remote is a 6-step screen with Back and Next at the end of each step:
