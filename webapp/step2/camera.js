@@ -13,6 +13,7 @@ const HOLD_MS = 1000;            // all rules must pass this long before the pho
 const LOG_KEY = 'eyenovaStep2Log';
 const FRONT_CAMERA = 'The front camera is open. This photo must be taken with the back camera. Close this screen, switch to the back camera and try again.';
 
+const isAnt = kind => kind.startsWith('ant');   // ant, antL, antR: anterior close-up; eyeL, eyeR: whole eye
 const loaded = {};
 async function prepare(kind) {
   await loadOpenCV();
@@ -65,7 +66,7 @@ export function downloadLog() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
 function logAttempt(kind, lens, camera, trigger, r) {
-  const row = { time: new Date().toISOString(), photo: { ant: 'anterior', eyeL: 'left eye', eyeR: 'right eye' }[kind] || kind, lens: kind === 'ant' ? '+' + lens : '', camera, trigger,
+  const row = { time: new Date().toISOString(), photo: { ant: 'anterior', antL: 'left anterior', antR: 'right anterior', eyeL: 'left eye', eyeR: 'right eye' }[kind] || kind, lens: isAnt(kind) ? '+' + lens : '', camera, trigger,
     width: r.w, height: r.h, passed: r.passed ? 'yes' : 'no', message: r.message };
   r.rows.forEach(x => { row[x.name] = x.value; });
   addLog(row);
@@ -81,7 +82,7 @@ function frameToMat(source, w, h) {
 
 async function check(kind, source, w, h, cfg, lens, final) {
   const { canvas, mat } = frameToMat(source, w, h);
-  try { return { canvas, result: kind === 'ant' ? await checkAnterior(mat, cfg, lens, final) : await checkWholeEye(mat, cfg, final) }; }
+  try { return { canvas, result: isAnt(kind) ? await checkAnterior(mat, cfg, lens, final) : await checkWholeEye(mat, cfg, final) }; }
   finally { mat.delete(); }
 }
 
@@ -168,7 +169,7 @@ export function takePhoto({ kind, lens, title }) {
   const root = document.createElement('div'); root.className = 's2';
   root.innerHTML = '<div class="top"><b></b><button data-x>Close</button></div><div class="stage"><video playsinline muted autoplay></video><canvas class="ov"></canvas><div class="msg">Loading the eye check… The first time this downloads about 50 MB.</div><div class="s2p" hidden></div><div class="sheet" hidden></div></div>' +
     '<div class="bot"><button data-c class="shoot" disabled>Take photo</button><button data-p>Show measurements</button><button data-d>Download test record</button></div>';
-  root.querySelector('.top b').textContent = title + (kind === 'ant' ? ' · lens +' + lens : '');
+  root.querySelector('.top b').textContent = title + (isAnt(kind) ? ' · lens +' + lens : '');
   document.body.appendChild(root);
   const $ = s => root.querySelector(s), video = $('video'), ov = $('canvas.ov'), msgEl = $('.msg'), panel = $('.s2p'), sheet = $('.sheet');
   const say = (t, cls = '') => { msgEl.textContent = t; msgEl.className = 'msg ' + cls; };
@@ -253,7 +254,7 @@ export function takePhoto({ kind, lens, title }) {
         if (closed) return finish(null);
         video.srcObject = stream; await video.play().catch(() => {});
         $('[data-c]').disabled = false;
-        say(kind === 'ant' ? 'Point the camera at the eye.' : 'Point the camera at the ' + (kind === 'eyeL' ? 'left' : 'right') + ' eye, with its eyelids.');
+        say(isAnt(kind) ? 'Point the camera at the ' + (kind === 'antL' ? 'left ' : kind === 'antR' ? 'right ' : '') + 'eye.' : 'Point the camera at the ' + (kind === 'eyeL' ? 'left' : 'right') + ' eye, with its eyelids.');
         loop();
       } catch (e) { if (stream) stream.getTracks().forEach(t => t.stop()); say(e.message || String(e), 'err'); }
     })();

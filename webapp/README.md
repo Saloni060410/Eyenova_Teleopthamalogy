@@ -3,11 +3,17 @@
 A copy of the EyeNova prototype (`working copy/eyenova_prescription_printonlynotes.html`, left untouched)
 with the new photo check in Patient Intake · Remote.
 
-- **Anterior segment photo**: live back camera only (no gallery). Runs `results/eye_finder.onnx` and the
-  rules from `pipeline/rules.py` (JavaScript copy in `step2/anterior.js`).
-- **Left and right eye photos** ("Take left", "Take right"): one eye each, the whole eye with its eyelids
-  (`pipeline/whole_eye.py`, JavaScript copy in `step2/wholeeye.js`). Live camera, iPhone Camera app or gallery.
-- Lens picker (+10/+20/+25/+30/+40/+50), testing panel ("Show measurements") and a CSV record of every attempt.
+Patient Intake · Remote is a 6-step screen with Back and Next at the end of each step:
+1 patient, 2 complaints, 3 macro lens power, 4 eye photos, 5 optional photos, 6 summary and submit.
+
+- **Step 4, per eye** (the worker picks which eye first; the other eye opens once the first is done):
+  - **Eye photo**: the whole eye with its eyelids (`pipeline/whole_eye.py`, JavaScript copy in
+    `step2/wholeeye.js`). Live camera, iPhone Camera app or gallery.
+  - **Anterior photo**: the macro-lens close-up (`pipeline/rules.py`, JavaScript copy in `step2/anterior.js`).
+    Live camera or iPhone Camera app, no gallery.
+- **Step 5**: optional photos (lid pulled down, upper lid flipped, looking up/down/left/right, other), per eye,
+  with the basic photo check only.
+- Lens picker (+10/+20/+25/+30/+40/+50) in step 3, testing panel ("Show measurements") and a CSV record of every attempt.
 - Thresholds come from `pipeline/rules_config.json`, the same file the Python check reads.
 
 Front camera: the page asks for the back camera, checks which camera opened and shows an error if it is the front one.

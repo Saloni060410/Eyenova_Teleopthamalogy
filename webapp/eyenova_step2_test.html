@@ -234,6 +234,24 @@
   /* dashboard */
   .sh-sec { margin:6px 0 26px; }
   .sh-sec > h2 { text-transform:uppercase; letter-spacing:.08em; font-size:13px; color:var(--sh-teald); border-bottom:2px solid var(--sh-line); padding-bottom:6px; margin-bottom:14px; }
+  .wz-steps { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .wz-st { border:1px solid var(--sh-line); background:#fff; border-radius:20px; padding:6px 12px; font:700 13px Arial,Helvetica,sans-serif; color:var(--sh-mut); cursor:pointer; }
+  .wz-st[disabled] { opacity:.55; cursor:default; }
+  .wz-st.done { color:#1b6b3a; border-color:#9fd3b0; background:#f4fbf6; }
+  .wz-st.done::before { content:"✓ "; }
+  .wz-st.cur { background:var(--sh-navy); color:#fff; border-color:var(--sh-navy); }
+  .wz-nav { display:flex; gap:10px; align-items:center; justify-content:space-between; background:#fff; border:1px solid var(--sh-line); border-radius:14px; padding:10px 14px; box-shadow:0 2px 10px rgba(11,58,91,.06); margin-bottom:16px; }
+  .wz-nav #wz-why { flex:1; text-align:center; }
+  .wz-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:700px) { .wz-two { grid-template-columns:1fr; } }
+  .wz-ph { border:1px solid var(--sh-line); border-radius:10px; padding:12px; min-width:0; overflow-wrap:anywhere; }
+  .wz-ph.ok { border-color:#9fd3b0; background:#f4fbf6; }
+  .wz-lock { opacity:.45; pointer-events:none; }
+  .wz-badge { font-size:13px; font-weight:400; color:#1b6b3a; margin-left:6px; }
+  .sh-btn.wz-pick.sel, .sh-btn.wz-pick.sel:hover { background:var(--sh-navy); color:#fff; border-color:var(--sh-navy); }
+  .wz-thumbs { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
+  .wz-th { width:150px; font-size:12px; }
+  .wz-th img { width:150px; height:112px; object-fit:cover; border-radius:8px; border:1px solid var(--sh-line); display:block; margin-bottom:4px; cursor:zoom-in; }
   .sh-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:14px; }
   .sh-tile { text-align:left; background:#fff; border:1px solid var(--sh-line); border-radius:14px; padding:18px; cursor:pointer; font:inherit; color:inherit; box-shadow:0 2px 10px rgba(11,58,91,.06); transition:transform .12s, box-shadow .12s; }
   .sh-tile:hover { transform:translateY(-2px); box-shadow:0 8px 22px rgba(11,58,91,.14); }
@@ -1849,82 +1867,160 @@ const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const confirmClear = () => window.confirm('Delete all recorded test attempts on this phone?');
 function rintake() {
   const FLD = [['chief', 'Chief complaints'], ['systemic', 'Systemic illness History'], ['ocular', 'Ocular surgical history']];
-  const PH = [['eyeL', 'Left eye photo', 'Take left'], ['eyeR', 'Right eye photo', 'Take right'], ['ant', 'Anterior segment photo', 'Take photo (live guidance)']];
-  frame('Patient Intake · Remote', '<div id="ri-pick"></div><div class="sh-card"><div class="sh-mut" style="margin-bottom:8px">The header and footer of the main doctor are always shown and printed on the prescription.</div>' +
+  const STEPS = ['Patient', 'Complaints', 'Lens power', 'Eye photos', 'Optional photos', 'Summary'];
+  const EYE = { L:'left', R:'right' }, PK = ['eyeL', 'antL', 'eyeR', 'antR'];
+  const TITLE = { eyeL:'Left eye photo', antL:'Left anterior photo', eyeR:'Right eye photo', antR:'Right anterior photo' };
+  const OPT = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
+  const lensLabel = v => '+' + v + ' D (about ' + String(Math.round(1000 / v) / 10) + ' cm)';
+  const photoBox = (k, t, sub, gallery) => '<div class="wz-ph" data-box="' + k + '"><div style="font-weight:700;color:var(--sh-navy)">' + t + '</div><div class="sh-mut" style="margin-bottom:8px">' + sub + '</div>' +
+    '<div class="sh-row" style="gap:6px"><button class="sh-btn sm" data-cam="' + k + '">' + t + '</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
+    (gallery ? '<label class="sh-btn ghost sm" style="margin:0">Gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn ghost sm" data-up="' + k + '" disabled>Upload</button>' : '') +
+    '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
+  const eyeCard = s => '<div class="sh-card" data-eye="' + s + '"><h2>' + (s === 'L' ? 'Left' : 'Right') + ' eye <span class="sh-mut" style="font-weight:400">(the patient’s ' + EYE[s] + ' eye)</span> <span class="wz-badge" data-eb="' + s + '"></span></h2><div class="wz-two">' +
+    photoBox('eye' + s, 'Eye photo', 'Whole eye with its eyelids, zoomed out.', true) +
+    photoBox('ant' + s, 'Anterior photo', 'Close-up of the front of the eye with the macro lens (<span data-lensnow></span>).', false) + '</div></div>';
+  frame('Patient Intake · Remote', '<div class="wz-steps" id="wz-steps"></div>' +
+    /* 1 patient */
+    '<div data-step="1"><div id="ri-pick"></div></div>' +
+    /* 2 complaints */
+    '<div data-step="2" hidden><div class="sh-card"><div class="sh-mut" style="margin-bottom:8px">The header and footer of the main doctor are always shown and printed on the prescription.</div>' +
     '<div class="rxh" style="border:1px solid var(--sh-line);border-radius:10px;padding:10px"><img alt="" src="' + logoSrc() + '"><div><h2>EYE NOVA HOSPITAL</h2><div>C/o.Acheso Rural Healthcare Pvt. Ltd., Gondia Road, Amgaon, MH 441902</div></div><div class="rxd"><b>Dr. Shruti Doye (डॉ.श्रुती डोये)</b><br>M.B.B.S., M.S. (Ophthalmology) CCDR</div></div></div>' +
-    FLD.map(([k, t]) => '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">' + t + ':</div><textarea id="rf_' + k + '" rows="' + (k === 'chief' ? 3 : 2) + '" style="width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px"></textarea><div class="rchips" data-k="' + k + '">' + window.__phr.items(k).map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div></div>').join('') +
-    '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">Photos</div><div class="sh-grid2" style="grid-template-columns:1fr 1fr">' +
-    '<div class="sh-row" style="gap:8px;margin-bottom:10px;align-items:center"><label class="f" style="margin:0">Macro lens power <select id="ri-lens">' + ['10', '20', '25', '30', '40', '50'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>+' + v + ' D (about ' + String(Math.round(1000 / v) / 10) + ' cm)</option>').join('') + '</select></label>' +
-    '<button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div>' +
-    PH.map(([k, t, b]) => '<div><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b>' + (k === 'ant' ? ' · one eye, with the macro lens' : ' · the patient’s ' + (k === 'eyeL' ? 'left' : 'right') + ' eye only, whole eye with eyelids') + '</div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">' + b + '</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
-      (k !== 'ant' ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn sm" data-up="' + k + '" disabled>Upload</button>' : '') +
-      '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pr="' + k + '"></div><div data-pv="' + k + '"></div></div>').join('') +
-    '</div><div class="sh-mut" style="margin-top:8px">Take left, Take right and Take photo open the back camera with live guidance. The eye photos are one eye each (the patient’s left eye, then the right eye), zoomed out so the whole eye and eyelids show; the app cannot tell left from right, so take each with its own button. Follow the message, then press the green Take photo button (or hold still and it takes the photo by itself once every check passes). The photo is checked again at full size and accepted only if it passes. iPhone Camera app (for comparison) opens the phone’s own camera at full quality, with no live guidance; the photo is checked after you take it. The anterior photo cannot come from the gallery. The left and right eye photos can also come from the gallery and get the same check. The test record notes how each photo was taken.</div></div>' +
-    '<div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s" disabled>Submit to main doctor</button></div>');
-  let pat = null; const ph = { eyeL:null, eyeR:null, ant:null }, urls = [];
+    FLD.map(([k, t]) => '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">' + t + ':' + (k === 'chief' ? ' <span class="sh-mut" style="font-weight:400">(required)</span>' : '') + '</div><textarea id="rf_' + k + '" rows="' + (k === 'chief' ? 3 : 2) + '" style="width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px"></textarea><div class="rchips" data-k="' + k + '">' + window.__phr.items(k).map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div></div>').join('') + '</div>' +
+    /* 3 lens */
+    '<div data-step="3" hidden><div class="sh-card"><h2>Macro lens power</h2><label class="f" style="max-width:340px">Dioptre power of the clip-on lens<select id="ri-lens">' + ['10', '20', '25', '30', '40', '50'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>' + lensLabel(v) + '</option>').join('') + '</select></label>' +
+    '<div class="sh-mut" style="margin-top:10px">The anterior photos are checked for this lens. Hold the phone about the distance shown from the eye. The phone remembers your choice.</div></div></div>' +
+    /* 4 eye photos */
+    '<div data-step="4" hidden><div class="sh-card"><h2>Which eye first?</h2><div class="sh-row"><button class="sh-btn ghost wz-pick" data-first="L">Left eye first</button><button class="sh-btn ghost wz-pick" data-first="R">Right eye first</button></div><div class="sh-mut" style="margin-top:8px" id="wz-firstm">Each eye needs two photos: the eye photo and the anterior photo. The app cannot tell left from right, so take each photo with its own eye’s buttons.</div></div>' +
+    '<div id="wz-eyes" hidden>' + eyeCard('L') + eyeCard('R') + '</div>' +
+    '<div class="sh-card"><div class="sh-mut">The photo button opens the back camera with live guidance: follow the message, then press the green Take photo button, or hold still and it takes the photo by itself once every check passes. iPhone Camera app opens the phone’s own camera at full quality; the photo is checked after you take it. The eye photo can also come from the gallery. Anterior photos cannot.</div>' +
+    '<div class="sh-row" style="gap:8px;margin-top:10px;align-items:center"><button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div></div></div>' +
+    /* 5 optional */
+    '<div data-step="5" hidden><div class="sh-card"><h2>Optional photos</h2><div class="sh-mut">Not required. Add any extra view that may help the eye specialist. These photos get only the basic photo check (file, size, light, blur).</div>' +
+    '<div class="sh-row" style="margin-top:12px"><label class="f">Which photo<select id="op-t">' + OPT.map(o => '<option>' + o + '</option>').join('') + '</select></label><label class="f">Which eye<select id="op-e"><option value="L">Left eye</option><option value="R">Right eye</option></select></label></div>' +
+    '<div class="sh-row" style="gap:6px;margin-top:10px"><label class="sh-btn sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden id="op-cam"></label><label class="sh-btn ghost sm" style="margin:0">Gallery<input type="file" accept="image/jpeg,image/png" hidden id="op-gal"></label></div>' +
+    '<div id="op-m" style="margin-top:8px"></div><div id="op-list" class="wz-thumbs"></div></div></div>' +
+    /* 6 summary */
+    '<div data-step="6" hidden><div id="wz-sum"></div><div class="sh-card"><div id="ri-m"></div><button class="sh-btn navy" id="ri-s">Submit to main doctor</button></div></div>' +
+    '<div class="wz-nav"><button class="sh-btn ghost" id="wz-back">Back</button><span class="sh-mut" id="wz-why"></span><button class="sh-btn" id="wz-next">Next</button></div>');
+
+  let pat = null, step = 1, first = null; const ph = { eyeL:null, antL:null, eyeR:null, antR:null }, staged = { eyeL:null, eyeR:null }, extras = [], urls = [];
   const step2 = () => import('./step2/camera.js');
-  $('ri-lens').onchange = () => localStorage.setItem('eyenovaLens', $('ri-lens').value);
+  const q = s => shell().querySelector(s), qa = s => shell().querySelectorAll(s);
+  const lens = () => $('ri-lens').value;
+  const eyeDone = s => !!(ph['eye' + s] && ph['ant' + s]);
+  const DONE = { 1:() => !!pat, 2:() => !!$('rf_chief').value.trim(), 3:() => true, 4:() => PK.every(k => ph[k]), 5:() => true, 6:() => false };
+  const WHY = { 1:'Select the patient to go on.', 2:'Write the chief complaints to go on.', 4:'Take the eye photo and the anterior photo of both eyes to go on.' };
+  const reach = n => { for (let i = 1; i < n; i++) if (!DONE[i]()) return false; return true; };
+  /* the step bar, Back / Next, and which eye card is open */
+  const nav = () => {
+    $('wz-steps').innerHTML = STEPS.map((t, i) => { const n = i + 1, cls = n === step ? 'cur' : n < step || (reach(n) && DONE[n]()) ? 'done' : ''; return '<button class="wz-st ' + cls + '" data-go="' + n + '"' + (reach(n) ? '' : ' disabled') + '>' + n + ' ' + t + '</button>'; }).join('');
+    qa('#wz-steps [data-go]').forEach(b => b.onclick = () => goStep(+b.dataset.go));
+    $('wz-back').style.visibility = step === 1 ? 'hidden' : 'visible'; $('wz-next').hidden = step === 6;
+    const ok = DONE[step]() || step === 6; $('wz-next').disabled = !ok; $('wz-why').textContent = ok || step === 6 ? '' : WHY[step] || '';
+    $('ri-s').disabled = !reach(6);
+    if (first) {
+      const other = first === 'L' ? 'R' : 'L';
+      q('[data-eye="' + other + '"]').classList.toggle('wz-lock', !eyeDone(first));
+      ['L', 'R'].forEach(s => { q('[data-eb="' + s + '"]').textContent = eyeDone(s) ? '✓ done' : s === other && !eyeDone(first) ? 'next, after the ' + EYE[first] + ' eye' : ''; });
+      qa('[data-first]').forEach(b => { b.classList.toggle('sel', b.dataset.first === first); b.disabled = PK.some(k => ph[k]); });
+    }
+  };
+  const goStep = n => { if (!reach(n)) return; step = n; qa('[data-step]').forEach(d => d.hidden = +d.dataset.step !== n); if (n === 6) summary(); nav(); shell().scrollTop = 0; };
+  $('wz-next').onclick = () => goStep(step + 1); $('wz-back').onclick = () => goStep(step - 1);
+
+  /* 1-3 */
+  mountPicker($('ri-pick'), p => { pat = p; nav(); });
+  qa('.rchips').forEach(box => box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const t = $('rf_' + box.dataset.k); t.value = t.value.trim() ? t.value.replace(/[,\s]+$/, '') + ', ' + c.textContent : c.textContent; nav(); });
+  $('rf_chief').oninput = nav;
+  const showLens = () => qa('[data-lensnow]').forEach(s => s.textContent = lensLabel(lens()));
+  $('ri-lens').onchange = () => { localStorage.setItem('eyenovaLens', lens()); showLens(); }; showLens();
+
+  /* 4 eye photos */
+  qa('[data-first]').forEach(b => b.onclick = () => {
+    first = b.dataset.first; const box = $('wz-eyes'); box.hidden = false; box.prepend(q('[data-eye="' + first + '"]'));
+    $('wz-firstm').textContent = 'Start with the ' + EYE[first] + ' eye: its eye photo, then its anterior photo. The ' + EYE[first === 'L' ? 'R' : 'L'] + ' eye opens after that.'; nav();
+  });
   const logInfo = async () => { const n = (await step2()).logCount(); $('ri-logn').textContent = n + ' test attempt(s) recorded'; };
   $('ri-log').onclick = async () => { if (!(await step2()).downloadLog()) $('ri-logn').textContent = 'No test attempts recorded yet.'; };
   $('ri-logx').onclick = async () => { if (confirmClear()) { (await step2()).clearLog(); logInfo(); } };
   logInfo();
-  const accept = (k, file, w, h, chk) => {
-    const v = shell().querySelector('[data-pv="' + k + '"]'), u = URL.createObjectURL(file); urls.push(u);
-    v.innerHTML = '<img alt="" src="' + u + '" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--sh-line)">';
-    return file.arrayBuffer().then(async buf => { ph[k] = { ok:true, buf, type:'image/jpeg', name:file.name, size:file.size, w, h, check:chk }; msg(shell().querySelector('[data-pm="' + k + '"]'), 'ok', 'Photo accepted (' + w + ' × ' + h + ').'); await showRules(k, chk.rows); upd(); logInfo(); });
-  };
+  const pm = k => q('[data-pm="' + k + '"]'), pv = k => q('[data-pv="' + k + '"]'), upBtn = k => q('[data-up="' + k + '"]');
+  const preview = (k, f) => { const u = URL.createObjectURL(f); urls.push(u); pv(k).innerHTML = '<img alt="" src="' + u + '" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--sh-line);margin-top:6px">'; };
+  const clear = k => { ph[k] = null; if (k in staged) staged[k] = null; pv(k).innerHTML = ''; if (upBtn(k)) upBtn(k).disabled = true; q('[data-box="' + k + '"]').classList.remove('ok'); nav(); };
   // Every rule after a photo: ✓/✗, what to fix, the value and the limit
-  const showRules = async (k, rows) => { const el = shell().querySelector('[data-pr="' + k + '"]'); el.innerHTML = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; };
-  const upd = () => { $('ri-s').disabled = !(pat && ph.eyeL && ph.eyeR && ph.ant && $('rf_chief').value.trim()); };
-  mountPicker($('ri-pick'), p => { pat = p; upd(); });
-  shell().querySelectorAll('.rchips').forEach(box => box.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const t = $('rf_' + box.dataset.k); t.value = t.value.trim() ? t.value.replace(/[,\s]+$/, '') + ', ' + c.textContent : c.textContent; upd(); });
-  ['chief'].forEach(k => $('rf_' + k).oninput = upd);
-  const staged = { eyeL:null, eyeR:null, ant:null };
-  function choose(k, f) {
-    const m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'), up = shell().querySelector('[data-up="' + k + '"]');
-    ph[k] = null; staged[k] = f; upd(); const u = URL.createObjectURL(f); urls.push(u);
-    v.innerHTML = '<img alt="" src="' + u + '" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--sh-line)">'; msg(m, 'info', 'Photo chosen. Press Upload.'); up.disabled = false;
-  }
-  shell().querySelectorAll('[data-ph]').forEach(inp => inp.onchange = () => { const f = inp.files[0]; inp.value = ''; if (f) choose(inp.dataset.ph, f); });
-  /* Take photo: live back-camera screen with guidance (step2/camera.js) */
-  shell().querySelectorAll('[data-cam]').forEach(btn => btn.onclick = async () => {
-    const k = btn.dataset.cam, m = shell().querySelector('[data-pm="' + k + '"]');
+  const showRules = async (k, rows) => { q('[data-pr="' + k + '"]').innerHTML = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; };
+  const accept = async (k, file, w, h, chk, buf) => {
+    preview(k, file); buf = buf || await file.arrayBuffer();
+    ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w, h, check:chk };
+    msg(pm(k), 'ok', 'Photo accepted (' + w + ' × ' + h + ').'); q('[data-box="' + k + '"]').classList.add('ok'); await showRules(k, chk.rows); nav(); logInfo();
+  };
+  const refused = async (k, r, pre) => { clear(k); msg(pm(k), 'err', pre + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list)' : r.message)); await showRules(k, r.rows); logInfo(); };
+  /* live back-camera screen with guidance (step2/camera.js) */
+  qa('[data-cam]').forEach(btn => btn.onclick = async () => {
+    const k = btn.dataset.cam;
     try {
-      const r = await (await step2()).takePhoto({ kind:k, lens:$('ri-lens').value, title:PH.find(x => x[0] === k)[1] });
-      logInfo(); if (r) { staged[k] = null; const up = shell().querySelector('[data-up="' + k + '"]'); if (up) up.disabled = true; await accept(k, r.file, r.w, r.h, r.check); }
-    } catch (e) { msg(m, 'err', 'The camera screen could not be opened: ' + esc(e.message || e)); }
+      const r = await (await step2()).takePhoto({ kind:k, lens:lens(), title:TITLE[k] });
+      logInfo(); if (r) { if (upBtn(k)) upBtn(k).disabled = true; await accept(k, r.file, r.w, r.h, r.check); }
+    } catch (e) { msg(pm(k), 'err', 'The camera screen could not be opened: ' + esc(e.message || e)); }
   });
   /* iPhone Camera app: full-quality photo from the phone's own camera, checked after it is taken */
-  shell().querySelectorAll('[data-nc]').forEach(inp => inp.onchange = async () => {
-    const k = inp.dataset.nc, f = inp.files[0], m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'); inp.value = ''; if (!f) return;
-    ph[k] = null; staged[k] = null; upd(); v.innerHTML = ''; const up = shell().querySelector('[data-up="' + k + '"]'); if (up) up.disabled = true;
-    msg(m, 'info', 'Checking the photo… (the first time this downloads about 50 MB)'); showRules(k, null);
-    let r; try { r = await (await step2()).checkFile(k, f, $('ri-lens').value, 'camera app'); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
-    logInfo();
-    if (!r.passed) { msg(m, 'err', 'Retake: ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list)' : r.message)); await showRules(k, r.rows); return; }
+  qa('[data-nc]').forEach(inp => inp.onchange = async () => {
+    const k = inp.dataset.nc, f = inp.files[0]; inp.value = ''; if (!f) return;
+    clear(k); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)'); showRules(k, null);
+    let r; try { r = await (await step2()).checkFile(k, f, lens(), 'camera app'); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
+    if (!r.passed) return refused(k, r, 'Retake: ');
     await accept(k, f, r.w, r.h, { passed:true, message:r.message, results:r.results, rows:r.rows });
   });
-  shell().querySelectorAll('[data-up]').forEach(btn => btn.onclick = async () => {
-    const k = btn.dataset.up, f = staged[k], m = shell().querySelector('[data-pm="' + k + '"]'), v = shell().querySelector('[data-pv="' + k + '"]'); if (!f) return;
-    btn.disabled = true; msg(m, 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
-    const basic = await checkPhoto(f, 'eyes');   // file type and size
-    if (!basic.ok) { staged[k] = null; ph[k] = null; v.innerHTML = ''; msg(m, 'err', 'Photo not uploaded. ' + esc(basic.msg)); upd(); return; }
-    let r; try { r = await (await step2()).checkFile(k, f, $('ri-lens').value); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
-    logInfo();
-    if (!r.passed) { staged[k] = null; ph[k] = null; v.innerHTML = ''; msg(m, 'err', 'Photo not uploaded. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list)' : r.message)); await showRules(k, r.rows); upd(); return; }
-    ph[k] = { ...basic, check:{ passed:true, message:r.message, results:r.results } }; msg(m, 'ok', 'Photo uploaded (' + basic.w + ' × ' + basic.h + ').'); await showRules(k, r.rows); upd();
+  /* gallery (eye photos only): choose, then Upload */
+  qa('[data-ph]').forEach(inp => inp.onchange = () => { const k = inp.dataset.ph, f = inp.files[0]; inp.value = ''; if (!f) return; clear(k); staged[k] = f; preview(k, f); msg(pm(k), 'info', 'Photo chosen. Press Upload.'); upBtn(k).disabled = false; showRules(k, null); });
+  qa('[data-up]').forEach(btn => btn.onclick = async () => {
+    const k = btn.dataset.up, f = staged[k]; if (!f) return;
+    btn.disabled = true; msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
+    const basic = await checkPhoto(f, 'eye');   // file type, size, light, blur
+    if (!basic.ok) { clear(k); msg(pm(k), 'err', 'Photo not uploaded. ' + esc(basic.msg)); return; }
+    let r; try { r = await (await step2()).checkFile(k, f, lens()); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
+    if (!r.passed) return refused(k, r, 'Photo not uploaded. ');
+    staged[k] = null; await accept(k, f, basic.w, basic.h, { passed:true, message:r.message, results:r.results, rows:r.rows }, basic.buf);
   });
+
+  /* 5 optional photos: basic check only */
+  const listExtras = () => {
+    $('op-list').innerHTML = extras.map((x, i) => '<div class="wz-th"><img alt="" src="' + x.url + '"><div><b>' + esc(x.label) + '</b> · ' + EYE[x.eye] + ' eye</div><button class="sh-btn ghost sm" data-rx="' + i + '">Remove</button></div>').join('');
+    qa('[data-rx]').forEach(b => b.onclick = () => { extras.splice(+b.dataset.rx, 1); listExtras(); });
+  };
+  const addExtra = async f => {
+    msg($('op-m'), 'info', 'Checking the photo…'); const b = await checkPhoto(f, 'eye');
+    if (!b.ok) { msg($('op-m'), 'err', 'Photo not added. ' + esc(b.msg)); return; }
+    const u = URL.createObjectURL(f); urls.push(u);
+    extras.push({ label:$('op-t').value, eye:$('op-e').value, photo:b, url:u });
+    msg($('op-m'), 'ok', esc($('op-t').value) + ' (' + EYE[$('op-e').value] + ' eye) added.'); listExtras();
+  };
+  ['op-cam', 'op-gal'].forEach(id => $(id).onchange = () => { const f = $(id).files[0]; $(id).value = ''; if (f) addExtra(f); });
+
+  /* 6 summary and submit */
+  const thumb = (t, p, u) => '<div class="wz-th"><img alt="' + esc(t) + '" src="' + u + '"><div>' + esc(t) + '</div></div>';
+  const urlOf = p => { const u = imgUrl(p); urls.push(u); return u; };
+  const summary = () => {
+    const v = k => esc($('rf_' + k).value.trim()) || '<span class="sh-mut">Not written</span>';
+    $('wz-sum').innerHTML = (pat ? patCard(pat) : '') +
+      '<div class="sh-card"><h2>Complaints</h2>' + FLD.map(([k, t]) => '<div style="margin-bottom:8px"><b>' + t + ':</b><div style="white-space:pre-wrap">' + v(k) + '</div></div>').join('') + '</div>' +
+      '<div class="sh-card"><h2>Photos</h2><div class="sh-mut" style="margin-bottom:6px">Macro lens ' + lensLabel(lens()) + '</div>' +
+      ['L', 'R'].map(s => '<h3>' + (s === 'L' ? 'Left' : 'Right') + ' eye</h3><div class="wz-thumbs">' + ['eye', 'ant'].map(t => ph[t + s] ? thumb(t === 'eye' ? 'Eye photo ✓' : 'Anterior photo ✓', ph[t + s], urlOf(ph[t + s])) : '').join('') + extras.filter(x => x.eye === s).map(x => thumb(x.label + ' (optional)', x.photo, x.url)).join('') + '</div>').join('') + '</div>';
+    qa('#wz-sum img').forEach(im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; });
+  };
   $('ri-s').onclick = async () => {
     $('ri-s').disabled = true;
     try {
       const v = k => $('rf_' + k).value.trim(), n = await Backend.next('tm'), ts = Date.now();
       const imp = window.__dx.rank(v('chief'), v('systemic'), v('ocular')).slice(0, 5);
-      const c = { id:'TM' + ts, no:'TM-' + String(n).padStart(4, '0'), pid:pat.pid, remoteUid:S.sess.uid, remoteName:S.sess.name, ts, chief:v('chief'), systemic:v('systemic'), ocular:v('ocular'), photoEyeL:ph.eyeL, photoEyeR:ph.eyeR, photoAnt:ph.ant, impressions:imp, status:'New' };
+      const c = { id:'TM' + ts, no:'TM-' + String(n).padStart(4, '0'), pid:pat.pid, remoteUid:S.sess.uid, remoteName:S.sess.name, ts, chief:v('chief'), systemic:v('systemic'), ocular:v('ocular'), lens:'+' + lens() + ' D',
+        photoEyeL:ph.eyeL, photoAntL:ph.antL, photoEyeR:ph.eyeR, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })), impressions:imp, status:'New' };
       await put('cases', c); urls.forEach(u => URL.revokeObjectURL(u));
       msg($('ri-m'), 'ok', 'Submitted. Case <b>' + c.no + '</b> is in the main doctor’s telemedicine queue. You can follow it under Queue.');
       setTimeout(() => go('rqueue'), 1800);
     } catch (e) { msg($('ri-m'), 'err', 'Could not submit: ' + esc(e.message || e)); $('ri-s').disabled = false; }
   };
+  nav();
 }
 /* remote doctor: queue and case */
 async function rqueue() {
@@ -1952,7 +2048,7 @@ async function tmcase() {
   const TA = 'width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px';
   frame('Case ' + esc(c.no), '<div class="sh-card"><div class="sh-row"><h2 style="margin:0">' + esc(p ? patName(p) : c.pid) + '</h2>' + pill(c.status) + '</div><div class="sh-mut" style="margin-top:4px">' + (p ? [p.age ? 'Age ' + esc(p.age) : '', esc(p.sex || ''), esc(p.village), 'Mobile ' + esc(p.mobile)].filter(Boolean).join(' · ') + ' · ' : '') + 'Patient ID ' + esc(c.pid) + ' · sent by ' + esc(c.remoteName) + ' on ' + fmtDT(c.ts) + '</div></div>' +
     '<div class="sh-card">' + txt('Chief complaints', c.chief) + txt('Systemic illness History', c.systemic) + txt('Ocular surgical history', c.ocular) + '</div>' +
-    '<div class="sh-card"><h2>Photos</h2><div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + [['Left eye', c.photoEyeL], ['Right eye', c.photoEyeR], ['Eyes (both, older case)', c.photoEye], ['Anterior segment', c.photoAnt]].filter(x => x[1]).map(([t, ph]) => '<div><div class="sh-mut"><b>' + t + '</b></div><img alt="' + t + '" data-big="1" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"></div>').join('') + '</div></div>' +
+    '<div class="sh-card"><h2>Photos</h2>' + (c.lens ? '<div class="sh-mut" style="margin-bottom:8px">Macro lens ' + esc(c.lens) + '</div>' : '') + '<div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + [['Left eye', c.photoEyeL], ['Left anterior', c.photoAntL], ['Right eye', c.photoEyeR], ['Right anterior', c.photoAntR], ['Eyes (both, older case)', c.photoEye], ['Anterior segment', c.photoAnt]].concat((c.extras || []).map(x => [x.label + ' · ' + (x.eye === 'L' ? 'left' : 'right') + ' eye (optional)', x.photo])).filter(x => x[1]).map(([t, ph]) => '<div><div class="sh-mut"><b>' + t + '</b></div><img alt="' + t + '" data-big="1" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"></div>').join('') + '</div></div>' +
     '<div id="tmAct"></div>');
   shell().querySelectorAll('[data-big]').forEach(im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; });
   const act = $('tmAct');
@@ -2014,7 +2110,8 @@ async function users() {
   $('bk').onclick = async () => {
     try {
       const out = { app:'eyenova', made:new Date().toISOString() };
-      for (const s of ['patients', 'visits', 'disp', 'bills', 'docs', 'rulev', 'cases']) out[s] = (await all(s)).map(r => r.buf ? Object.assign({}, r, { buf:b64(new Uint8Array(r.buf)) }) : r.photoAnt ? Object.assign({}, r, ...['photoEye', 'photoEyeL', 'photoEyeR', 'photoAnt'].filter(f => r[f]).map(f => ({ [f]:Object.assign({}, r[f], { buf:b64(new Uint8Array(r[f].buf)) }) }))) : r);
+      const enc = o => Object.assign({}, o, { buf:b64(new Uint8Array(o.buf)) });
+      for (const s of ['patients', 'visits', 'disp', 'bills', 'docs', 'rulev', 'cases']) out[s] = (await all(s)).map(r => r.buf ? Object.assign({}, r, { buf:b64(new Uint8Array(r.buf)) }) : s === 'cases' ? Object.assign({}, r, ...['photoEye', 'photoEyeL', 'photoEyeR', 'photoAnt', 'photoAntL', 'photoAntR'].filter(f => r[f]).map(f => ({ [f]:enc(r[f]) })), r.extras ? { extras:r.extras.map(x => Object.assign({}, x, { photo:enc(x.photo) })) } : {}) : r);
       download(new TextEncoder().encode(JSON.stringify(out)), 'eyenova_backup_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json'); msg($('bkm'), 'ok', 'Backup downloaded.');
     } catch (err) { msg($('bkm'), 'err', 'Backup failed: ' + esc(err.message || err)); }
   };
