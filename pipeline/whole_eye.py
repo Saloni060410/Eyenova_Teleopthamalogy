@@ -67,7 +67,7 @@ def check_whole_eye(bgr, finder, fit_cornea, cfg, final=True):
         return a <= t <= b, "not_straight", t
 
     checks = [
-        ("eye_found", lambda: rules.eye_found(p, r)), ("looks_like_eye", lambda: rules.looks_like_eye(p, r)), ("distance", distance), ("in_frame", in_frame),
+        ("eye_found", lambda: rules.eye_found(p, r)), ("distance", distance), ("in_frame", in_frame),
         ("resolution", lambda: rules.resolution(p, r)), ("position", lambda: rules.position(p, r)),
         ("straight", lambda: rules.straight(p, r)), ("gaze", gaze), ("eyelid", lambda: rules.eyelid(p, r)),
         ("focus", lambda: rules.focus(p, r)), ("brightness", lambda: rules.brightness(p, r)),
@@ -82,7 +82,7 @@ def check_whole_eye(bgr, finder, fit_cornea, cfg, final=True):
         results[name] = value
         if not ok:
             problems.append((name, r["messages"][key]))
-            if name in ("eye_found", "looks_like_eye"):
+            if name == "eye_found":
                 break
     return {"passed": not problems, "message": problems[0][1] if problems else "Photo OK.",
             "results": results, "problems": problems}

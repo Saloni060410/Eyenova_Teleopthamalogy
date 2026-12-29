@@ -12,7 +12,6 @@
   },
 
   "eye_found": {"min_cornea_area_frac": 0.01, "min_confidence": 0.80},
-  "looks_like_eye": {"_note": "29 Dec: added because round objects (coins, caps, buttons) passed eye_found. A pupil inside the cornea (share of the cornea oval, and distance of its centre from the cornea centre as a share of the cornea width) and white of the eye on both sides of the cornea. Set on 16 SLID + 21 phone eye photos and 25 non-eye pictures.", "min_pupil_frac": 0.02, "max_pupil_offset": 0.20, "min_white_sides": 0.05},
   "min_cornea_px": 500,
   "centre_box": [0.20, 0.80],
   "min_roundness": 0.70,
@@ -47,7 +46,6 @@
 
   "messages": {
     "eye_found": "No eye found. Point the camera at the eye.",
-    "not_an_eye": "This does not look like an eye. Point the camera at the eye.",
     "too_far": "Move closer and centre the eye.",
     "too_close": "Too close. Move back a little.",
     "low_resolution": "Eye too small in the photo. Move closer.",

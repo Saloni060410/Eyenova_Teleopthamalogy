@@ -51,7 +51,7 @@ export async function checkWholeEye(rgba, cfg, final) {
   };
 
   const CHECKS = [
-    ['eye_found', () => RULE.eyeFound(p, r)], ['looks_like_eye', () => RULE.looksLikeEye(p, r)], ['distance', distance], ['in_frame', inFrame],
+    ['eye_found', () => RULE.eyeFound(p, r)], ['distance', distance], ['in_frame', inFrame],
     ['resolution', () => RULE.resolution(p, r)], ['position', () => RULE.position(p, r)],
     ['straight', () => RULE.straight(p, r)], ['gaze', gaze], ['eyelid', () => RULE.eyelid(p, r)],
     ['focus', () => RULE.focus(p, r)], ['brightness', () => RULE.brightness(p, r)], ['washed_out', () => RULE.washedOut(p, r)],
@@ -68,7 +68,7 @@ export async function checkWholeEye(rgba, cfg, final) {
       results[name] = value;
       if (!ok) problems.push([name, msg]);
       if (!ok && !message) message = msg;
-      if (!ok && (name === 'eye_found' || name === 'looks_like_eye')) break;
+      if (!ok && name === 'eye_found') break;
     }
   } finally { p.free(); }
   return { passed: !message, message: message || 'Photo OK.', results, rows, problems, corneas: p.cornea ? [p.cornea] : [], w: p.w, h: p.h };
