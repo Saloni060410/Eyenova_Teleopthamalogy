@@ -26,8 +26,8 @@ function whiteExtent(p) {
   return [[x0, y0, x1, y1], x1 - x0 >= y1 - y0 ? 0 : 1];
 }
 
-export async function checkWholeEye(rgba, cfg, final) {
-  const r = mergedConfig(cfg), { masks, confidence } = await findEye(rgba);
+export async function checkWholeEye(rgba, cfg, final, hint) {
+  const r = mergedConfig(cfg), { masks, confidence } = await findEye(rgba, hint);
   const p = new Photo(rgba, masks, fitCornea(masks.cornea, rgba.cols, rgba.rows), confidence);
   let box = null, axis = 0;
 
@@ -64,7 +64,7 @@ export async function checkWholeEye(rgba, cfg, final) {
       if (name === 'resolution' && !final) continue;
       const [ok, key, value, limit] = fn();
       const msg = ok ? '' : r.messages[key];
-      rows.push({ name, value, limit, ok, msg });
+      rows.push({ name, key, value, limit, ok, msg });
       results[name] = value;
       if (!ok) problems.push([name, msg]);
       if (!ok && !message) message = msg;

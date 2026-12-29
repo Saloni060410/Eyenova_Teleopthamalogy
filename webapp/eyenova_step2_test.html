@@ -261,6 +261,7 @@
   .wz-thumbs { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
   .wz-th { width:150px; font-size:12px; }
   .wz-th img { width:150px; height:112px; object-fit:cover; border-radius:8px; border:1px solid var(--sh-line); display:block; margin-bottom:4px; cursor:zoom-in; }
+  .wz-view img { object-fit:contain; background:#eef3f5; } [data-pv] > img { cursor:zoom-in; }
   .sh-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:14px; }
   .sh-tile { text-align:left; background:#fff; border:1px solid var(--sh-line); border-radius:14px; padding:18px; cursor:pointer; font:inherit; color:inherit; box-shadow:0 2px 10px rgba(11,58,91,.06); transition:transform .12s, box-shadow .12s; }
   .sh-tile:hover { transform:translateY(-2px); box-shadow:0 8px 22px rgba(11,58,91,.14); }
@@ -1902,7 +1903,7 @@ function rintake() {
     '<div data-step="4" hidden><div class="sh-card"><h2>Eye photos</h2><div class="sh-mut">Choose an eye, then take its eye photo and anterior photo. Then do the other eye. Both eyes must be done to go on.</div>' +
     '<div class="wz-eyes">' + ['L', 'R'].map(s => '<button class="wz-eyebtn" data-pick="' + s + '"><span class="wz-eyet">' + (s === 'L' ? 'Left eye' : 'Right eye') + '</span><span class="wz-eyes-s" data-es="' + s + '">0 of 2 photos</span></button>').join('') + '</div></div>' +
     eyeCard('L') + eyeCard('R') +
-    '<div class="sh-card"><div class="sh-mut">The photo button opens the back camera with live guidance: follow the message, then press the green Take photo button, or hold still and it takes the photo by itself once every check passes. iPhone Camera app opens the phone’s own camera at full quality; the photo is checked after you take it. The eye photo can also come from the gallery. Anterior photos cannot.</div>' +
+    '<div class="sh-card"><div class="sh-mut">The photo button opens the back camera with live guidance: follow the message and the frame (red, then yellow, then green), then hold still until the bar fills, or press the green Take photo button. The anterior photo then takes 10 more shots as you follow the dot round the circle. iPhone Camera app opens the phone’s own camera at full quality; the photo is checked after you take it. The eye photo can also come from the gallery. Anterior photos cannot.</div>' +
     '<div class="sh-row" style="gap:8px;margin-top:10px;align-items:center"><button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div></div></div>' +
     /* 5 optional */
     '<div data-step="5" hidden><div class="sh-card"><h2>Optional photos</h2><div class="sh-mut">Not required. Add any extra view that may help the eye specialist. These photos get only the basic photo check (file, size, light, blur).</div>' +
@@ -1956,21 +1957,36 @@ function rintake() {
   logInfo();
   const pm = k => q('[data-pm="' + k + '"]'), pv = k => q('[data-pv="' + k + '"]'), upBtn = k => q('[data-up="' + k + '"]');
   const preview = (k, f) => { const u = URL.createObjectURL(f); urls.push(u); pv(k).innerHTML = '<img alt="" src="' + u + '" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--sh-line);margin-top:6px">'; };
-  const clear = k => { ph[k] = null; if (k in staged) staged[k] = null; pv(k).innerHTML = ''; if (upBtn(k)) upBtn(k).disabled = true; q('[data-box="' + k + '"]').classList.remove('ok'); nav(); };
+  const seq = {};   // a newer photo for the same box wins over one still being worked on
+  const clear = k => { seq[k] = (seq[k] || 0) + 1; ph[k] = null; if (k in staged) staged[k] = null; pv(k).innerHTML = ''; if (upBtn(k)) upBtn(k).disabled = true; q('[data-box="' + k + '"]').classList.remove('ok'); nav(); };
   // Every rule after a photo: ✓/✗, what to fix, the value and the limit
   const showRules = async (k, rows) => { q('[data-pr="' + k + '"]').innerHTML = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; };
-  const accept = async (k, file, w, h, chk, buf) => {
-    preview(k, file); buf = buf || await file.arrayBuffer();
-    ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w, h, check:chk };
-    msg(pm(k), 'ok', 'Photo accepted (' + w + ' × ' + h + ').'); q('[data-box="' + k + '"]').classList.add('ok'); await showRules(k, chk.rows); nav(); logInfo();
+  /* the sharpened copy (eye photo) or the crops (anterior), made beside the photo; the photo itself is kept as it is */
+  const extraViews = async (k, file, cornea, combined) => {
+    const made = await (await import('./step2/enhance.js')).makeViews({ kind:k, photo:file, combined:combined && combined.blob, cornea });
+    if (combined) made.push({ label:'Whole photo, 10 shots combined', blob:combined.blob });
+    return Promise.all(made.map(async v => ({ label:v.label, buf:await v.blob.arrayBuffer(), type:'image/jpeg' })));
   };
+  const accept = async (k, file, w, h, chk, buf, { cornea, combined } = {}) => {
+    clear(k); const mine = seq[k];
+    preview(k, file); buf = buf || await file.arrayBuffer();
+    msg(pm(k), 'info', 'Photo passed. Making the ' + (k.startsWith('ant') ? 'crops' : 'sharpened copy') + '…');
+    let views = [], failed = '';
+    try { views = await extraViews(k, file, cornea, combined); } catch (e) { failed = ' The ' + (k.startsWith('ant') ? 'crops' : 'sharpened copy') + ' could not be made: ' + (e.message || e); }
+    if (mine !== seq[k]) return;
+    ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w, h, check:chk, views };
+    pv(k).insertAdjacentHTML('beforeend', '<div class="wz-thumbs">' + views.map(v => { const u = imgUrl(v); urls.push(u); return '<div class="wz-th wz-view"><img alt="' + esc(v.label) + '" src="' + u + '"><div>' + esc(v.label) + '</div></div>'; }).join('') + '</div>');
+    pv(k).querySelectorAll('img').forEach(zoomable);
+    msg(pm(k), failed ? 'err' : 'ok', 'Photo accepted (' + w + ' × ' + h + ').' + esc(failed)); q('[data-box="' + k + '"]').classList.add('ok'); await showRules(k, chk.rows); nav(); logInfo();
+  };
+  const zoomable = im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; };
   const refused = async (k, r, pre) => { clear(k); msg(pm(k), 'err', pre + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list)' : r.message)); await showRules(k, r.rows); logInfo(); };
   /* live back-camera screen with guidance (step2/camera.js) */
   qa('[data-cam]').forEach(btn => btn.onclick = async () => {
     const k = btn.dataset.cam;
     try {
       const r = await (await step2()).takePhoto({ kind:k, lens:lens(), title:TITLE[k] });
-      logInfo(); if (r) { if (upBtn(k)) upBtn(k).disabled = true; await accept(k, r.file, r.w, r.h, r.check); }
+      logInfo(); if (r) { if (upBtn(k)) upBtn(k).disabled = true; await accept(k, r.file, r.w, r.h, r.check, null, r); }
     } catch (e) { msg(pm(k), 'err', 'The camera screen could not be opened: ' + esc(e.message || e)); }
   });
   /* iPhone Camera app: full-quality photo from the phone's own camera, checked after it is taken */
@@ -1979,7 +1995,7 @@ function rintake() {
     clear(k); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)'); showRules(k, null);
     let r; try { r = await (await step2()).checkFile(k, f, lens(), 'camera app'); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
     if (!r.passed) return refused(k, r, 'Retake: ');
-    await accept(k, f, r.w, r.h, { passed:true, message:r.message, results:r.results, rows:r.rows });
+    await accept(k, f, r.w, r.h, { passed:true, message:r.message, results:r.results, rows:r.rows }, null, { cornea:r.eye });
   });
   /* gallery (eye photos only): choose, then Upload */
   qa('[data-ph]').forEach(inp => inp.onchange = () => { const k = inp.dataset.ph, f = inp.files[0]; inp.value = ''; if (!f) return; clear(k); staged[k] = f; preview(k, f); msg(pm(k), 'info', 'Photo chosen. Press Upload.'); upBtn(k).disabled = false; showRules(k, null); });
@@ -1990,7 +2006,7 @@ function rintake() {
     if (!basic.ok) { clear(k); msg(pm(k), 'err', 'Photo not uploaded. ' + esc(basic.msg)); return; }
     let r; try { r = await (await step2()).checkFile(k, f, lens()); } catch (e) { r = { passed:false, message:'The photo could not be checked: ' + (e.message || e) }; }
     if (!r.passed) return refused(k, r, 'Photo not uploaded. ');
-    staged[k] = null; await accept(k, f, basic.w, basic.h, { passed:true, message:r.message, results:r.results, rows:r.rows }, basic.buf);
+    staged[k] = null; await accept(k, f, basic.w, basic.h, { passed:true, message:r.message, results:r.results, rows:r.rows }, basic.buf, { cornea:r.eye });
   });
 
   /* 5 optional photos: basic check only */
@@ -2015,8 +2031,8 @@ function rintake() {
     $('wz-sum').innerHTML = (pat ? patCard(pat) : '') +
       '<div class="sh-card"><h2>Complaints</h2>' + FLD.map(([k, t]) => '<div style="margin-bottom:8px"><b>' + t + ':</b><div style="white-space:pre-wrap">' + v(k) + '</div></div>').join('') + '</div>' +
       '<div class="sh-card"><h2>Photos</h2><div class="sh-mut" style="margin-bottom:6px">Macro lens ' + lensLabel(lens()) + '</div>' +
-      ['L', 'R'].map(s => '<h3>' + (s === 'L' ? 'Left' : 'Right') + ' eye</h3><div class="wz-thumbs">' + ['eye', 'ant'].map(t => ph[t + s] ? thumb(t === 'eye' ? 'Eye photo ✓' : 'Anterior photo ✓', ph[t + s], urlOf(ph[t + s])) : '').join('') + extras.filter(x => x.eye === s).map(x => thumb(x.label + ' (optional)', x.photo, x.url)).join('') + '</div>').join('') + '</div>';
-    qa('#wz-sum img').forEach(im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; });
+      ['L', 'R'].map(s => '<h3>' + (s === 'L' ? 'Left' : 'Right') + ' eye</h3><div class="wz-thumbs">' + ['eye', 'ant'].map(t => ph[t + s] ? thumb(t === 'eye' ? 'Eye photo ✓' : 'Anterior photo ✓', ph[t + s], urlOf(ph[t + s])) + (ph[t + s].views || []).map(v => thumb(v.label, v, urlOf(v))).join('') : '').join('') + extras.filter(x => x.eye === s).map(x => thumb(x.label + ' (optional)', x.photo, x.url)).join('') + '</div>').join('') + '</div>';
+    qa('#wz-sum img').forEach(zoomable);
   };
   $('ri-s').onclick = async () => {
     $('ri-s').disabled = true;
@@ -2058,7 +2074,7 @@ async function tmcase() {
   const TA = 'width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px';
   frame('Case ' + esc(c.no), '<div class="sh-card"><div class="sh-row"><h2 style="margin:0">' + esc(p ? patName(p) : c.pid) + '</h2>' + pill(c.status) + '</div><div class="sh-mut" style="margin-top:4px">' + (p ? [p.age ? 'Age ' + esc(p.age) : '', esc(p.sex || ''), esc(p.village), 'Mobile ' + esc(p.mobile)].filter(Boolean).join(' · ') + ' · ' : '') + 'Patient ID ' + esc(c.pid) + ' · sent by ' + esc(c.remoteName) + ' on ' + fmtDT(c.ts) + '</div></div>' +
     '<div class="sh-card">' + txt('Chief complaints', c.chief) + txt('Systemic illness History', c.systemic) + txt('Ocular surgical history', c.ocular) + '</div>' +
-    '<div class="sh-card"><h2>Photos</h2>' + (c.lens ? '<div class="sh-mut" style="margin-bottom:8px">Macro lens ' + esc(c.lens) + '</div>' : '') + '<div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + [['Left eye', c.photoEyeL], ['Left anterior', c.photoAntL], ['Right eye', c.photoEyeR], ['Right anterior', c.photoAntR], ['Eyes (both, older case)', c.photoEye], ['Anterior segment', c.photoAnt]].concat((c.extras || []).map(x => [x.label + ' · ' + (x.eye === 'L' ? 'left' : 'right') + ' eye (optional)', x.photo])).filter(x => x[1]).map(([t, ph]) => '<div><div class="sh-mut"><b>' + t + '</b></div><img alt="' + t + '" data-big="1" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"></div>').join('') + '</div></div>' +
+    '<div class="sh-card"><h2>Photos</h2>' + (c.lens ? '<div class="sh-mut" style="margin-bottom:8px">Macro lens ' + esc(c.lens) + '</div>' : '') + '<div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + [['Left eye', c.photoEyeL], ['Left anterior', c.photoAntL], ['Right eye', c.photoEyeR], ['Right anterior', c.photoAntR], ['Eyes (both, older case)', c.photoEye], ['Anterior segment', c.photoAnt]].flatMap(([t, ph]) => [[t, ph]].concat(((ph && ph.views) || []).map(v => [t + ' · ' + v.label, v]))).concat((c.extras || []).map(x => [x.label + ' · ' + (x.eye === 'L' ? 'left' : 'right') + ' eye (optional)', x.photo])).filter(x => x[1]).map(([t, ph]) => '<div><div class="sh-mut"><b>' + t + '</b></div><img alt="' + t + '" data-big="1" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"></div>').join('') + '</div></div>' +
     '<div id="tmAct"></div>');
   shell().querySelectorAll('[data-big]').forEach(im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; });
   const act = $('tmAct');
@@ -2120,7 +2136,7 @@ async function users() {
   $('bk').onclick = async () => {
     try {
       const out = { app:'eyenova', made:new Date().toISOString() };
-      const enc = o => Object.assign({}, o, { buf:b64(new Uint8Array(o.buf)) });
+      const enc = o => Object.assign({}, o, { buf:b64(new Uint8Array(o.buf)) }, o.views ? { views:o.views.map(enc) } : {});
       for (const s of ['patients', 'visits', 'disp', 'bills', 'docs', 'rulev', 'cases']) out[s] = (await all(s)).map(r => r.buf ? Object.assign({}, r, { buf:b64(new Uint8Array(r.buf)) }) : s === 'cases' ? Object.assign({}, r, ...['photoEye', 'photoEyeL', 'photoEyeR', 'photoAnt', 'photoAntL', 'photoAntR'].filter(f => r[f]).map(f => ({ [f]:enc(r[f]) })), r.extras ? { extras:r.extras.map(x => Object.assign({}, x, { photo:enc(x.photo) })) } : {}) : r);
       download(new TextEncoder().encode(JSON.stringify(out)), 'eyenova_backup_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json'); msg($('bkm'), 'ok', 'Backup downloaded.');
     } catch (err) { msg($('bkm'), 'err', 'Backup failed: ' + esc(err.message || err)); }

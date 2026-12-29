@@ -14,8 +14,8 @@ export async function loadEyeFinder(url) {
 
 /* ------------------------------------------------------------ model + cornea oval */
 
-/** Runs the model on an RGBA image (cv.Mat). Returns masks at the image's own size. */
-export async function findEye(rgba) {
+/* One run of the model on an RGBA image (cv.Mat). Returns masks at the image's own size. */
+async function runModel(rgba) {
   const w = rgba.cols, h = rgba.rows;
   const s = Math.min(W / w, H / h), nw = Math.round(w * s), nh = Math.round(h * s);
   const px = Math.floor((W - nw) / 2), py = Math.floor((H - nh) / 2);
@@ -44,6 +44,59 @@ export async function findEye(rgba) {
     masks[names[c]] = m; a.delete(); b.delete();
   }
   return { masks, confidence: confN ? confSum / confN : 0 };
+}
+
+/* The box of size w x h centred on (cx, cy), kept inside a W x H picture. */
+export function boxAround(cx, cy, w, h, W, H) {
+  w = Math.min(pyRound(w), W); h = Math.min(pyRound(h), H);
+  return { x: Math.min(Math.max(pyRound(cx - w / 2), 0), W - w), y: Math.min(Math.max(pyRound(cy - h / 2), 0), H - h), w, h };
+}
+const sameBox = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/* The model on one box of the picture. The cornea is in the whole picture's coordinates. */
+async function lookAt(rgba, box) {
+  const view = rgba.roi(new cv.Rect(box.x, box.y, box.w, box.h)), part = view.clone(); view.delete();
+  const r = await runModel(part); part.delete();
+  const cornea = fitCornea(r.masks.cornea, box.w, box.h);
+  if (cornea) { cornea.cx += box.x; cornea.cy += box.y; }
+  return { ...r, box, cornea };
+}
+
+/**
+ * Finds the eye. The model learned from close-up pictures, so when the eye is small in the photo one run makes the
+ * cornea 2 to 3 times too big. It therefore looks again at a box around what it found, until the size stops changing.
+ * The white of the eye comes from one wider look, so that all of it is inside. hint: { cx, cy, major } from the
+ * previous live frame, used instead of the first run. Returns masks at the photo's own size.
+ */
+export async function findEye(rgba, hint) {
+  const W = rgba.cols, H = rgba.rows, full = { x: 0, y: 0, w: W, h: H };
+  const tight = c => boxAround(c.cx, c.cy, 1.8 * c.major, 1.35 * c.major, W, H);
+  let whole = null, best = null;
+  if (hint) { const r = await lookAt(rgba, tight(hint)); if (r.cornea) best = r; }
+  if (!best) {
+    whole = await lookAt(rgba, full);
+    if (!whole.cornea) return { masks: whole.masks, confidence: whole.confidence };
+    best = whole;
+  }
+  for (let i = 0; i < 5; i++) {
+    const box = tight(best.cornea);
+    if (sameBox(box, best.box)) break;
+    const r = await lookAt(rgba, box);
+    if (!r.cornea) break;
+    const change = Math.abs(r.cornea.major - best.cornea.major) / best.cornea.major;
+    best = r;
+    if (change < 0.06) break;
+  }
+  const wideBox = boxAround(best.cornea.cx, best.cornea.cy, 3.3 * best.cornea.major, 2.2 * best.cornea.major, W, H);
+  const wide = sameBox(wideBox, best.box) ? best : sameBox(wideBox, full) && whole ? whole : await lookAt(rgba, wideBox);
+  const paste = (mask, box) => {
+    if (sameBox(box, full)) return mask;
+    const out = new Uint8Array(W * H);
+    for (let y = 0; y < box.h; y++) out.set(mask.subarray(y * box.w, (y + 1) * box.w), (y + box.y) * W + box.x);
+    return out;
+  };
+  return { masks: { conjunctiva: paste(wide.masks.conjunctiva, wide.box), cornea: paste(best.masks.cornea, best.box), pupil: paste(best.masks.pupil, best.box) },
+    confidence: best.confidence };
 }
 
 /** Oval fitted to the biggest cornea blob; points on the photo border are left out. */
@@ -86,13 +139,14 @@ function ovalMask(w, h, c, scale = 1, k = 1) {
 export class Photo {
   constructor(rgba, masks, cornea, confidence) {
     this.rgba = rgba; this.w = rgba.cols; this.h = rgba.rows;
-    const g = new cv.Mat(); cv.cvtColor(rgba, g, cv.COLOR_RGBA2GRAY); this.grayMat = g; this.gray = g.data;
+    // Pixel data is copied out: when OpenCV's memory grows, an old view into it silently becomes empty.
+    const g = new cv.Mat(); cv.cvtColor(rgba, g, cv.COLOR_RGBA2GRAY); this.grayMat = g; this.gray = g.data.slice();
     this.masks = masks; this.cornea = cornea; this.confidence = confidence;
   }
   oval() { return this._oval || (this._oval = ovalMask(this.w, this.h, this.cornea)); }
   iris() { if (!this._iris) { const o = this.oval(), p = this.masks.pupil; this._iris = o.map((v, i) => v && !p[i] ? 1 : 0); } return this._iris; }
-  convert(code) { this._cv = this._cv || {}; if (!this._cv[code]) { const rgb = new cv.Mat(), m = new cv.Mat(); cv.cvtColor(this.rgba, rgb, cv.COLOR_RGBA2RGB); cv.cvtColor(rgb, m, code); rgb.delete(); this._cv[code] = m; } return this._cv[code].data; }
-  free() { this.grayMat.delete(); Object.values(this._cv || {}).forEach(m => m.delete()); }
+  convert(code) { this._cv = this._cv || {}; if (!this._cv[code]) { const rgb = new cv.Mat(), m = new cv.Mat(); cv.cvtColor(this.rgba, rgb, cv.COLOR_RGBA2RGB); cv.cvtColor(rgb, m, code); rgb.delete(); this._cv[code] = m.data.slice(); m.delete(); } return this._cv[code]; }
+  free() { this.grayMat.delete(); }
 }
 
 const r3 = v => Math.round(v * 1000) / 1000, r1 = v => Math.round(v * 10) / 10, r4 = v => Math.round(v * 10000) / 10000;
@@ -149,15 +203,20 @@ function eyelid(p, cfg) {
   return [v >= cfg.min_visible_cornea, 'eyelid', r3(v), lim];
 }
 
-function focus(p, cfg) {
-  const f = cfg.focus, c = p.cornea, s = f.cornea_width_px / c.major, small = new cv.Mat();
-  cv.resize(p.grayMat, small, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+/** Sharpness along the cornea's edge, with the cornea scaled to a fixed width. */
+export function focusValue(grayMat, c, cfg) {
+  const f = cfg.focus, s = f.cornea_width_px / c.major, small = new cv.Mat();
+  cv.resize(grayMat, small, new cv.Size(0, 0), s, s, cv.INTER_AREA);
   const outer = ovalMask(small.cols, small.rows, c, s, f.ring[1]), inner = ovalMask(small.cols, small.rows, c, s, f.ring[0]);
   const lap = new cv.Mat(); cv.Laplacian(small, lap, cv.CV_64F);
   const L = lap.data64F; let n = 0, s1 = 0, s2 = 0;
   for (let i = 0; i < outer.length; i++) if (outer[i] && !inner[i]) { n++; s1 += L[i]; s2 += L[i] * L[i]; }
   small.delete(); lap.delete();
-  const v = n ? s2 / n - (s1 / n) ** 2 : 0;
+  return n ? s2 / n - (s1 / n) ** 2 : 0;
+}
+
+function focus(p, cfg) {
+  const f = cfg.focus, v = focusValue(p.grayMat, p.cornea, cfg);
   return [v >= f.min_laplacian_var, 'focus', r1(v), '≥ ' + f.min_laplacian_var];
 }
 
@@ -211,8 +270,8 @@ const RULES = [
  * Returns { passed, message, results, rows, cornea }. message comes from the first failing rule,
  * as in Python; rows has every rule (also the ones after it) for the testing panel.
  */
-export async function checkAnterior(rgba, cfg, lens, final) {
-  const { masks, confidence } = await findEye(rgba);
+export async function checkAnterior(rgba, cfg, lens, final, hint) {
+  const { masks, confidence } = await findEye(rgba, hint);
   const cornea = fitCornea(masks.cornea, rgba.cols, rgba.rows);
   const p = new Photo(rgba, masks, cornea, confidence);
   const results = {}, rows = [], problems = []; let message = null;
@@ -222,7 +281,7 @@ export async function checkAnterior(rgba, cfg, lens, final) {
       if (name !== 'eye_found' && !cornea) break;          // nothing to measure without a cornea
       const [ok, key, value, limit] = name === 'distance' ? rule(p, cfg, lens) : rule(p, cfg);
       const msg = ok ? '' : cfg.messages[key];
-      rows.push({ name, value, limit, ok, msg });
+      rows.push({ name, key, value, limit, ok, msg });
       results[name] = value;
       if (!ok) problems.push([name, msg]);
       if (!ok && !message) message = msg;

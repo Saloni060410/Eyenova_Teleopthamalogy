@@ -21,6 +21,13 @@ CLASSES = ("conjunctiva", "cornea", "pupil")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def box_around(cornea, fw, fh, W, H):
+    """A box fw x fh cornea-widths centred on the cornea, kept inside the photo: (x, y, w, h)."""
+    d = cornea["major"]
+    w, h = min(round(fw * d), W), min(round(fh * d), H)
+    return (min(max(round(cornea["cx"] - w / 2), 0), W - w), min(max(round(cornea["cy"] - h / 2), 0), H - h), w, h)
+
+
 class EyeFinder:
     """Runs the ONNX model and returns the three masks at the photo's own size."""
 
@@ -29,6 +36,50 @@ class EyeFinder:
         self.W, self.H = width, height
 
     def __call__(self, bgr):
+        """The model learned from close-up pictures, so when the eye is small in the photo one run makes the
+        cornea 2 to 3 times too big. It therefore looks again at a box around what it found, until the size stops
+        changing. The white of the eye comes from one wider look. Same steps as findEye in webapp/step2/anterior.js."""
+        H, W = bgr.shape[:2]
+        full = (0, 0, W, H)
+        whole = self._look(bgr, full)
+        best = whole
+        if whole[2] is None:
+            return whole[0], whole[1]
+        for _ in range(5):
+            box = box_around(best[2], 1.8, 1.35, W, H)
+            if box == best[3]:
+                break
+            look = self._look(bgr, box)
+            if look[2] is None:
+                break
+            change = abs(look[2]["major"] - best[2]["major"]) / best[2]["major"]
+            best = look
+            if change < 0.06:
+                break
+        wide_box = box_around(best[2], 3.3, 2.2, W, H)
+        wide = best if wide_box == best[3] else whole if wide_box == full else self._look(bgr, wide_box)
+
+        def paste(mask, box):
+            x, y, w, h = box
+            out = np.zeros((H, W), bool)
+            out[y:y + h, x:x + w] = mask
+            return out
+
+        masks = {"conjunctiva": paste(wide[0]["conjunctiva"], wide[3]), "cornea": paste(best[0]["cornea"], best[3]),
+                 "pupil": paste(best[0]["pupil"], best[3])}
+        return masks, best[1]
+
+    def _look(self, bgr, box):
+        """One run on one box of the photo: (masks, confidence, cornea in photo coordinates, box)."""
+        x, y, w, h = box
+        masks, confidence = self._run(bgr[y:y + h, x:x + w])
+        cornea = fit_cornea(masks["cornea"])
+        if cornea:
+            cornea["cx"] += x
+            cornea["cy"] += y
+        return masks, confidence, cornea, box
+
+    def _run(self, bgr):
         h, w = bgr.shape[:2]
         s = min(self.W / w, self.H / h)
         nw, nh = round(w * s), round(h * s)
