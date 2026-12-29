@@ -45,22 +45,20 @@ async function crops(source, cornea, sigma, note) {
   ];
 }
 
+const sigmaFor = (w, h) => C.sigma * Math.max(1, Math.max(w, h) / C.forLongSide);
+
+/** Level C on a whole ImageData, in place (the picture on the intake screen and the enhanced view). */
+export async function levelC(image) { await loadOpenCV(); return sharpen(image, sigmaFor(image.width, image.height)); }
+
 /**
- * kind 'antL' / 'antR': eye crop and close-up, sharpened. With a combined burst photo they come from it, plus the
- * close-up of the single shot to compare. kind 'eyeL' / 'eyeR': the whole photo, sharpened only.
+ * kind 'antL' / 'antR': eye crop and close-up, sharpened. kind 'eyeL' / 'eyeR': the whole photo, sharpened only.
  * cornea: from the check, in the photo's pixels. Returns [{ label, blob, w, h }].
  */
-export async function makeViews({ kind, photo, combined, cornea }) {
+export async function makeViews({ kind, photo, cornea }) {
   await loadOpenCV();
-  const bitmap = b => createImageBitmap(b, { imageOrientation: 'from-image' });
-  const one = await bitmap(photo), sigma = C.sigma * Math.max(1, Math.max(one.width, one.height) / C.forLongSide);
-  const whole = { x: 0, y: 0, w: one.width, h: one.height };
+  const one = await createImageBitmap(photo, { imageOrientation: 'from-image' }), sigma = sigmaFor(one.width, one.height);
   try {
-    if (!kind.startsWith('ant') || !cornea) return [await piece(one, whole, sigma, 'Sharpened')];
-    if (!combined) return await crops(one, cornea, sigma, ', sharpened');
-    const many = await bitmap(combined);
-    const out = await crops(many, cornea, sigma, ', 10 shots combined, sharpened'); many.close();
-    out.push((await crops(one, cornea, sigma, ', single shot, sharpened'))[1]);
-    return out;
+    if (kind.startsWith('ant') && cornea) return await crops(one, cornea, sigma, ', sharpened');
+    return [await piece(one, { x: 0, y: 0, w: one.width, h: one.height }, sigma, 'Sharpened')];
   } finally { one.close(); }
 }

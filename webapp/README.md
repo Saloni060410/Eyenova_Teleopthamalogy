@@ -3,12 +3,14 @@
 A copy of `working copy/eyenova_sir_made.html` (the original is left untouched) with the step 2
 photo check in Patient Intake · Remote. It keeps that page's OpenCV Haar eye detector and guided camera.
 
-Patient Intake · Remote is a 6-step screen with Back and Next at the end of each step:
-1 patient, 2 complaints, 3 macro lens power, 4 eye photos, 5 optional photos, 6 summary and submit.
+Patient Intake · Remote keeps that page's own screens: on a phone 4 steps (Patient, Complaints, Photos, Send),
+on a laptop one page. Added to its photo part:
 
-- **Step 4**: Left eye and Right eye buttons, any order. All four photos must pass to go on:
+- **All four photos are required** (eye photo and anterior photo, both eyes, any order). Next (phone) and
+  Submit (laptop) stay blocked until all four pass:
   - **Eye photo**: the whole eye with its eyelids. Guided camera or gallery (same check).
   - **Anterior photo**: the macro-lens close-up. Guided camera only.
+- **Macro lens** power; changing it clears the photos taken with the old one.
 - **Guided camera** (`eyeCamera` in the page): the circle with the yellow dot; 10 pictures are taken by
   themselves and joined. Back camera only (the front camera gives an error), no zoom.
   Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
@@ -19,8 +21,9 @@ Patient Intake · Remote is a 6-step screen with Back and Next at the end of eac
   also see an eye where the model found the cornea (`realEye` in the page, at least `min_haar_hits` hits).
 - **Extra pictures** (`step2/enhance.js`), saved beside the photo. Anterior: eye crop, cornea close-up
   (sharpened) and the whole frame. Eye photo: sharpened copy.
-- **Step 5**: optional photos per eye, basic photo check only.
-- A CSV record of every attempt (step 4: "Download test record").
+- **Sharpening** is level C everywhere (`levelC` in `step2/enhance.js`), also in the page's enhanced view.
+- **Optional photos** per eye, basic photo check only.
+- A CSV record of every attempt ("Download test record" under the photos).
 - The `ai/` folder (computer suggestion) and `speech/` folder (voice typing) the original page loads are not
   in this repo, so those two features are off here.
 

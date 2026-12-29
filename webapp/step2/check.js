@@ -156,7 +156,7 @@ const LABELS = {
   focus: 'In focus (sharp)', brightness: 'Brightness', washed_out: 'Not washed out', shadow: 'No dark shadow',
   glare: 'No glare on the eye', colour: 'Colour',
 };
-const escHTML = v => String(v === null || v === undefined ? '–' : typeof v === 'object' ? JSON.stringify(v) : v)
+const escHTML = v => String(v === null || v === undefined ? '–' : typeof v === 'object' ? Object.values(v).join(', ') : v)
   .replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** HTML list of every rule: ✓ or ✗, what to fix, the measured value and the limit. */
@@ -165,8 +165,8 @@ export function ruleListHTML(rows, { dark = false } = {}) {
   const bad = rows.filter(x => !x.ok).length, ok = dark ? '#6fdc8c' : '#1b7a3d', no = dark ? '#ff8a8a' : '#b42318', mut = dark ? '#9bb' : '#667';
   const head = bad ? bad + ' of ' + rows.length + ' checks failed' : 'All ' + rows.length + ' checks passed';
   return '<div style="font:600 13px -apple-system,Arial;margin:6px 0 4px">' + head + '</div>' +
-    '<table style="width:100%;border-collapse:collapse;font:12px -apple-system,Arial">' + rows.map(x =>
-      '<tr style="border-top:1px solid ' + (dark ? '#333' : '#e3e8ec') + '"><td style="padding:3px 4px;white-space:nowrap;color:' + (x.ok ? ok : no) + '">' + (x.ok ? '✓' : '✗') + ' ' + escHTML(LABELS[x.name] || x.name) + '</td>' +
-      '<td style="padding:3px 4px">' + (x.ok ? '' : '<b style="color:' + no + '">' + escHTML(x.msg) + '</b><br>') + '<span style="color:' + mut + '">' + escHTML(x.value) + ' (limit ' + escHTML(x.limit) + ')</span></td></tr>').join('') +
+    '<table style="width:100%;table-layout:fixed;border-collapse:collapse;font:12px -apple-system,Arial">' + rows.map(x =>
+      '<tr style="border-top:1px solid ' + (dark ? '#333' : '#e3e8ec') + '"><td style="width:42%;padding:3px 4px;vertical-align:top;color:' + (x.ok ? ok : no) + '">' + (x.ok ? '✓' : '✗') + ' ' + escHTML(LABELS[x.name] || x.name) + '</td>' +
+      '<td style="padding:3px 4px;overflow-wrap:anywhere">' + (x.ok ? '' : '<b style="font-size:13px;color:' + no + '">' + escHTML(x.msg) + '</b><br>') + '<span style="color:' + mut + '">' + escHTML(x.value) + ' (limit ' + escHTML(x.limit) + ')</span></td></tr>').join('') +
     '</table>' + (rows.length === 1 && !rows[0].ok && rows[0].name === 'eye_found' ? '<div style="font:12px -apple-system,Arial;color:' + mut + '">The other checks need the eye to be found first.</div>' : '');
 }
