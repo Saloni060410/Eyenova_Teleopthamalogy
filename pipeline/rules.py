@@ -50,6 +50,46 @@ def eye_found(p, cfg):
     return ok, "eye_found", {"cornea_area_frac": round(float(area), 4), "confidence": round(p.confidence, 3)}
 
 
+def white_sides(p):
+    """Share of white-of-eye pixels just outside the cornea, on both sides.
+
+    Looks in a band on each side of the cornea (1.05 to 1.6 radii out, one radius
+    wide), left/right and up/down. The weaker side of a pair counts; the better
+    pair wins. A band that falls off the photo cannot be judged and counts as 1.
+    """
+    c, h, w = p.cornea, p.h, p.w
+    r, conj = c["major"] / 2, p.masks["conjunctiva"]
+
+    def band(dx, dy):
+        x0, x1 = (c["cx"] + dx * r * 1.05, c["cx"] + dx * r * 1.6) if dx else (c["cx"] - r * 0.5, c["cx"] + r * 0.5)
+        y0, y1 = (c["cy"] + dy * r * 1.05, c["cy"] + dy * r * 1.6) if dy else (c["cy"] - r * 0.5, c["cy"] + r * 0.5)
+        x0, x1 = sorted((x0, x1))
+        y0, y1 = sorted((y0, y1))
+        X0, X1, Y0, Y1 = max(0, int(x0)), min(w, int(x1)), max(0, int(y0)), min(h, int(y1))
+        if X1 <= X0 or Y1 <= Y0:
+            return 1.0
+        return float(conj[Y0:Y1, X0:X1].mean())
+
+    return max(min(band(-1, 0), band(1, 0)), min(band(0, -1), band(0, 1)))
+
+
+def looks_like_eye(p, cfg):
+    """Parts a real eye has and a round object (coin, cap, button, clock) does not:
+    a pupil inside the cornea, near its centre, and white of the eye on both sides."""
+    r = cfg["looks_like_eye"]
+    oval = p.oval()
+    pupil = p.masks["pupil"] & oval
+    frac = pupil.sum() / max(oval.sum(), 1)
+    if pupil.any():
+        ys, xs = np.nonzero(pupil)
+        off = float(np.hypot(xs.mean() - p.cornea["cx"], ys.mean() - p.cornea["cy"]) / p.cornea["major"])
+    else:
+        off = 1.0
+    white = white_sides(p)
+    ok = frac >= r["min_pupil_frac"] and off <= r["max_pupil_offset"] and white >= r["min_white_sides"]
+    return ok, "not_an_eye", {"pupil": round(float(frac), 3), "pupil_offset": round(off, 3), "white_sides": round(white, 3)}
+
+
 def distance(p, cfg, lens):
     """Cornea width as a share of the photo's long side tells the distance for this lens.
 
@@ -183,6 +223,7 @@ def colour(p, cfg):
 # Fixed order: find the eye, frame it, then image quality.
 RULES = [
     ("eye_found", eye_found),
+    ("looks_like_eye", looks_like_eye),
     ("distance", distance),
     ("resolution", resolution),
     ("position", position),
@@ -205,7 +246,8 @@ def run_rules(p, cfg, lens, final=True):
     The message is from the first failing rule (rules are in order of what to
     fix first); problems lists every failing rule as (rule, message), so the
     worker can see everything that is wrong at once; results holds every value
-    measured, for tuning. If no eye is found, nothing else can be measured.
+    measured, for tuning. If no eye is found, or it does not look like an eye,
+    nothing else is measured.
     """
     results, problems = {}, []
     for name, rule in RULES:
@@ -215,7 +257,7 @@ def run_rules(p, cfg, lens, final=True):
         results[name] = value
         if not ok:
             problems.append((name, cfg["messages"][key]))
-            if name == "eye_found":
+            if name in ("eye_found", "looks_like_eye"):
                 break
     message = problems[0][1] if problems else "Photo OK."
     return not problems, message, results, problems

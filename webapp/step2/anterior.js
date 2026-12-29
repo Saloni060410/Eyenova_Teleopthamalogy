@@ -108,6 +108,33 @@ function eyeFound(p, cfg) {
   return [ok, 'eye_found', { cornea_area_frac: r4(area), confidence: r3(p.confidence) }, 'area ≥ ' + r.min_cornea_area_frac + ', confidence ≥ ' + r.min_confidence];
 }
 
+// Share of white-of-eye pixels just outside the cornea, on both sides (same as white_sides in rules.py)
+function whiteSides(p) {
+  const c = p.cornea, w = p.w, h = p.h, r = c.major / 2, conj = p.masks.conjunctiva;
+  const band = (dx, dy) => {
+    let [x0, x1] = dx ? [c.cx + dx * r * 1.05, c.cx + dx * r * 1.6] : [c.cx - r * 0.5, c.cx + r * 0.5];
+    let [y0, y1] = dy ? [c.cy + dy * r * 1.05, c.cy + dy * r * 1.6] : [c.cy - r * 0.5, c.cy + r * 0.5];
+    if (x0 > x1) [x0, x1] = [x1, x0];
+    if (y0 > y1) [y0, y1] = [y1, y0];
+    const X0 = Math.max(0, Math.trunc(x0)), X1 = Math.min(w, Math.trunc(x1)), Y0 = Math.max(0, Math.trunc(y0)), Y1 = Math.min(h, Math.trunc(y1));
+    if (X1 <= X0 || Y1 <= Y0) return 1;
+    let s = 0; for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) s += conj[y * w + x] ? 1 : 0;
+    return s / ((X1 - X0) * (Y1 - Y0));
+  };
+  return Math.max(Math.min(band(-1, 0), band(1, 0)), Math.min(band(0, -1), band(0, 1)));
+}
+
+// A pupil inside the cornea near its centre, and white of the eye on both sides: a coin or cap has neither
+function looksLikeEye(p, cfg) {
+  const r = cfg.looks_like_eye, oval = p.oval(), pup = p.masks.pupil, w = p.w;
+  let n = 0, k = 0, sx = 0, sy = 0;
+  for (let i = 0; i < oval.length; i++) if (oval[i]) { n++; if (pup[i]) { k++; sx += i % w; sy += (i / w) | 0; } }
+  const frac = n ? k / n : 0, off = k ? Math.hypot(sx / k - p.cornea.cx, sy / k - p.cornea.cy) / p.cornea.major : 1, white = whiteSides(p);
+  const ok = frac >= r.min_pupil_frac && off <= r.max_pupil_offset && white >= r.min_white_sides;
+  return [ok, 'not_an_eye', { pupil: r3(frac), pupil_offset: r3(off), white_sides: r3(white) },
+    'pupil ≥ ' + r.min_pupil_frac + ' of cornea, off-centre ≤ ' + r.max_pupil_offset + ', white both sides ≥ ' + r.min_white_sides];
+}
+
 function distance(p, cfg, lens) {
   const [lo, hi] = cfg.lenses[lens].cornea_width_frac, frac = p.cornea.major / Math.max(p.w, p.h);
   const lim = lo + '–' + hi + ' of the long side';
@@ -198,10 +225,10 @@ export function medianFromHist(hist, n) {            // same as numpy.median for
   return n % 2 ? at((n - 1) / 2) : (at(n / 2 - 1) + at(n / 2)) / 2;
 }
 
-export const RULE = { eyeFound, distance, resolution, position, straight, eyelid, focus, brightness, washedOut, shadow, glare, colour };
+export const RULE = { eyeFound, looksLikeEye, distance, resolution, position, straight, eyelid, focus, brightness, washedOut, shadow, glare, colour };
 
 const RULES = [
-  ['eye_found', eyeFound], ['distance', distance], ['resolution', resolution], ['position', position],
+  ['eye_found', eyeFound], ['looks_like_eye', looksLikeEye], ['distance', distance], ['resolution', resolution], ['position', position],
   ['straight', straight], ['eyelid', eyelid], ['focus', focus], ['brightness', brightness],
   ['washed_out', washedOut], ['shadow', shadow], ['glare', glare], ['colour', colour],
 ];
@@ -226,7 +253,7 @@ export async function checkAnterior(rgba, cfg, lens, final) {
       results[name] = value;
       if (!ok) problems.push([name, msg]);
       if (!ok && !message) message = msg;
-      if (!ok && name === 'eye_found') break;
+      if (!ok && (name === 'eye_found' || name === 'looks_like_eye')) break;
     }
   } finally { p.free(); }
   return { passed: !message, message: message || 'Photo OK.', results, rows, problems, cornea, w: rgba.cols, h: rgba.rows };
