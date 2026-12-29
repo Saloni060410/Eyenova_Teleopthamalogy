@@ -251,6 +251,12 @@
   @media (max-width:700px) { .wz-two { grid-template-columns:1fr; } }
   .wz-ph { border:1px solid var(--sh-line); border-radius:10px; padding:12px; min-width:0; overflow-wrap:anywhere; }
   .wz-ph.ok { border-color:#9fd3b0; background:#f4fbf6; }
+  .wz-eyes { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+  .wz-eyebtn { display:flex; flex-direction:column; align-items:center; gap:4px; padding:16px 10px; border:2px solid #b7cdd6; border-radius:14px; background:#fff; cursor:pointer; font-family:Arial,Helvetica,sans-serif; }
+  .wz-eyebtn .wz-eyet { font:700 17px Arial,Helvetica,sans-serif; color:var(--sh-navy); }
+  .wz-eyebtn .wz-eyes-s { font-size:13px; color:var(--sh-mut); }
+  .wz-eyebtn.done { border-color:#2e9e5b; background:#f4fbf6; } .wz-eyebtn.done .wz-eyes-s { color:#1b6b3a; font-weight:700; }
+  .wz-eyebtn.sel { border-color:var(--sh-teal); box-shadow:0 0 0 4px rgba(15,139,141,.18); }
   .wz-badge { font-size:13px; font-weight:400; color:#1b6b3a; margin-left:6px; }
   .wz-thumbs { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
   .wz-th { width:150px; font-size:12px; }
@@ -1879,7 +1885,7 @@ function rintake() {
     '<div class="sh-row" style="gap:6px"><button class="sh-btn sm" data-cam="' + k + '">' + t + '</button><label class="sh-btn ghost sm" style="margin:0">iPhone Camera app<input type="file" accept="image/*" capture="environment" hidden data-nc="' + k + '"></label>' +
     (gallery ? '<label class="sh-btn ghost sm" style="margin:0">Gallery<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '"></label><button class="sh-btn ghost sm" data-up="' + k + '" disabled>Upload</button>' : '') +
     '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
-  const eyeCard = s => '<div class="sh-card" data-eye="' + s + '"><h2>' + (s === 'L' ? 'Left' : 'Right') + ' eye <span class="sh-mut" style="font-weight:400">(the patient’s ' + EYE[s] + ' eye)</span> <span class="wz-badge" data-eb="' + s + '"></span></h2><div class="wz-two">' +
+  const eyeCard = s => '<div class="sh-card" data-eye="' + s + '" hidden><h2>' + (s === 'L' ? 'Left' : 'Right') + ' eye <span class="sh-mut" style="font-weight:400">(the patient’s ' + EYE[s] + ' eye)</span> <span class="wz-badge" data-eb="' + s + '"></span></h2><div class="wz-two">' +
     photoBox('eye' + s, 'Eye photo', 'Whole eye with its eyelids, zoomed out.', true) +
     photoBox('ant' + s, 'Anterior photo', 'Close-up of the front of the eye with the macro lens (<span data-lensnow></span>).', false) + '</div></div>';
   frame('Patient Intake · Remote', '<div class="wz-steps" id="wz-steps"></div>' +
@@ -1893,7 +1899,8 @@ function rintake() {
     '<div data-step="3" hidden><div class="sh-card"><h2>Macro lens power</h2><label class="f" style="max-width:340px">Dioptre power of the clip-on lens<select id="ri-lens">' + ['10', '20', '25', '30', '40', '50'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>' + lensLabel(v) + '</option>').join('') + '</select></label>' +
     '<div class="sh-mut" style="margin-top:10px">The anterior photos are checked for this lens. Hold the phone about the distance shown from the eye. The phone remembers your choice.</div></div></div>' +
     /* 4 eye photos */
-    '<div data-step="4" hidden><div class="sh-card"><h2>Eye photos</h2><div class="sh-mut">Each eye needs two photos: the eye photo and the anterior photo. Take them in any order; all four must pass to go on. The app cannot tell left from right, so use each eye’s own buttons.</div></div>' +
+    '<div data-step="4" hidden><div class="sh-card"><h2>Eye photos</h2><div class="sh-mut">Choose an eye, then take its eye photo and anterior photo. Then do the other eye. Both eyes must be done to go on.</div>' +
+    '<div class="wz-eyes">' + ['L', 'R'].map(s => '<button class="wz-eyebtn" data-pick="' + s + '"><span class="wz-eyet">' + (s === 'L' ? 'Left eye' : 'Right eye') + '</span><span class="wz-eyes-s" data-es="' + s + '">0 of 2 photos</span></button>').join('') + '</div></div>' +
     eyeCard('L') + eyeCard('R') +
     '<div class="sh-card"><div class="sh-mut">The photo button opens the back camera with live guidance: follow the message, then press the green Take photo button, or hold still and it takes the photo by itself once every check passes. iPhone Camera app opens the phone’s own camera at full quality; the photo is checked after you take it. The eye photo can also come from the gallery. Anterior photos cannot.</div>' +
     '<div class="sh-row" style="gap:8px;margin-top:10px;align-items:center"><button class="sh-btn ghost sm" id="ri-log">Download test record</button><button class="sh-btn ghost sm" id="ri-logx">Clear test record</button><span class="sh-mut" id="ri-logn"></span></div></div></div>' +
@@ -1921,7 +1928,11 @@ function rintake() {
     $('wz-back').style.visibility = step === 1 ? 'hidden' : 'visible'; $('wz-next').hidden = step === 6;
     const ok = DONE[step]() || step === 6; $('wz-next').disabled = !ok; $('wz-why').textContent = ok || step === 6 ? '' : WHY[step] || '';
     $('ri-s').disabled = !reach(6);
-    ['L', 'R'].forEach(s => { q('[data-eb="' + s + '"]').textContent = eyeDone(s) ? '✓ both photos done' : (ph['eye' + s] || ph['ant' + s] ? '1 of 2 photos done' : ''); });
+    ['L', 'R'].forEach(s => {
+      const n = (ph['eye' + s] ? 1 : 0) + (ph['ant' + s] ? 1 : 0);
+      q('[data-eb="' + s + '"]').textContent = n === 2 ? '✓ both photos done' : n ? '1 of 2 photos done' : '';
+      q('[data-es="' + s + '"]').textContent = n === 2 ? '✓ Done' : n + ' of 2 photos'; q('[data-pick="' + s + '"]').classList.toggle('done', n === 2);
+    });
   };
   const goStep = n => { if (!reach(n)) return; step = n; qa('[data-step]').forEach(d => d.hidden = +d.dataset.step !== n); if (n === 6) summary(); nav(); shell().scrollTop = 0; };
   $('wz-next').onclick = () => goStep(step + 1); $('wz-back').onclick = () => goStep(step - 1);
@@ -1934,6 +1945,11 @@ function rintake() {
   $('ri-lens').onchange = () => { localStorage.setItem('eyenovaLens', lens()); showLens(); }; showLens();
 
   /* 4 eye photos */
+  /* step 4: Left eye / Right eye buttons open that eye's two photos */
+  qa('[data-pick]').forEach(b => b.onclick = () => {
+    const s = b.dataset.pick; qa('[data-pick]').forEach(x => x.classList.toggle('sel', x === b));
+    ['L', 'R'].forEach(e => q('[data-eye="' + e + '"]').hidden = e !== s);
+  });
   const logInfo = async () => { const n = (await step2()).logCount(); $('ri-logn').textContent = n + ' test attempt(s) recorded'; };
   $('ri-log').onclick = async () => { if (!(await step2()).downloadLog()) $('ri-logn').textContent = 'No test attempts recorded yet.'; };
   $('ri-logx').onclick = async () => { if (confirmClear()) { (await step2()).clearLog(); logInfo(); } };
