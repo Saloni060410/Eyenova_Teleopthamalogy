@@ -124,8 +124,9 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
   result.eye = corneaOf(result);
   const found = result.rows.find(x => x.name === 'eye_found');
   if (realEye && result.eye && found && found.ok) {
-    const need = cfg.real_eye.min_haar_hits, hits = realEye(picture, result.eye), ok = hits >= need;
-    result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: hits, limit: '≥ ' + need, ok, msg: ok ? '' : cfg.messages.real_eye });
+    const { min_haar_hits: need, min_confidence: sure } = cfg.real_eye, conf = result.results.eye_found.confidence;
+    const hits = realEye(picture, result.eye), ok = hits >= need && conf >= sure;
+    result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: [hits, conf], limit: '≥ ' + need + ', ≥ ' + sure, ok, msg: ok ? '' : cfg.messages.real_eye });
     result.results.real_eye = hits;
     if (!ok) { result.problems.unshift(['real_eye', cfg.messages.real_eye]); result.passed = false; result.message = cfg.messages.real_eye; }
   }

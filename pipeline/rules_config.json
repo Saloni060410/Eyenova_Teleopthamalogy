@@ -14,7 +14,7 @@
   },
 
   "eye_found": {"_note": "30 Dec: area 0.01 to 0.001. An eye that was found but is small was called 'not found'; the distance rule now says 'move closer' instead.", "min_cornea_area_frac": 0.001, "min_confidence": 0.80},
-  "real_eye": {"_note": "Phone page only: OpenCV Haar detector hits needed on the cornea the model found.", "min_haar_hits": 3},
+  "real_eye": {"_note": "Phone page only: both must hold on the cornea the model found: OpenCV Haar detector hits, and the model's own confidence. 30 Dec: confidence 0.96 added, because a laptop keyboard passed on a real iPhone (3 hits, 0.91). In test: sharp whole-eye photos 0.96 to 0.99, keyboard views up to 0.963.", "min_haar_hits": 3, "min_confidence": 0.96},
   "min_cornea_px": 500,
   "centre_box": [0.20, 0.80],
   "min_roundness": 0.70,
@@ -27,8 +27,8 @@
   "colour": {"max_abs_b": 15},
 
   "whole_eye": {
-    "_note": "Eye photo: one eye at a time (left, then right), the whole eye with its eyelids, zoomed out compared with the anterior close-up. Values here replace the anterior ones above. 28 Dec: changed from one photo of both eyes to one photo per eye; cornea_width_frac and min_edge_margin are first guesses, to tune on iPhone photos.",
-    "cornea_width_frac": [0.12, 0.40],
+    "_note": "Eye photo: one eye at a time (left, then right), the whole eye with its eyelids, zoomed out compared with the anterior close-up. Values here replace the anterior ones above. 28 Dec: changed from one photo of both eyes to one photo per eye; cornea_width_frac and min_edge_margin are first guesses, to tune on iPhone photos. 30 Dec: lower distance limit 0.12 to 0.07, because it refused a good iPhone eye photo (0.079, 318 px); min_cornea_px still guards the detail.",
+    "cornea_width_frac": [0.07, 0.40],
     "min_edge_margin": 0.01,
     "min_cornea_px": 300,
     "min_roundness": 0.55,

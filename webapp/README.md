@@ -19,7 +19,8 @@ on a laptop one page. Added to its photo part:
 - **The check** (`step2/check.js`): every rule of `pipeline/rules_config.json` (`step2/anterior.js`,
   `step2/wholeeye.js`) on the sharpest full frame. A photo that fails must be taken again.
 - **Looks like a real eye** (rule `real_eye`, this page only, not in the Python check): the Haar detector must
-  also see an eye where the model found the cornea (`realEye` in the page, at least `min_haar_hits` hits).
+  also see an eye where the model found the cornea (`realEye` in the page, at least `min_haar_hits` hits),
+  and the model must be at least `min_confidence` sure. Added after a laptop keyboard passed on a real iPhone.
 - **Finding a small eye** (`findEye` in `step2/anterior.js`, `eyeSpots` in the page; not in the Python check):
   when the model's answer does not match where the Haar detector sees an eye, the model looks again there.
 - **Extra pictures** (`step2/enhance.js`), saved beside the photo. Anterior: eye crop, cornea close-up
