@@ -35,6 +35,9 @@ on a laptop one page. Added to its photo part:
 - **Sharpening** (`levelC` in `step2/enhance.js`), saved copies, preview and enhanced view: the iris and cornea get
   level C plus a little local contrast, the surroundings a lighter sharpening (saloni, 30 Dec). The cornea's place is
   kept with the photo (`eye`, as shares of its width); a photo saved before this gets level C everywhere.
+- **Phone's camera app** (phones only), a second way beside the live camera, for weak phones (saloni, 30 Dec). No live
+  guidance; every rule runs afterwards. Refused: a photo not taken in the last 5 minutes, front camera, digital zoom
+  (`cameraAppProblem` in `step2/check.js`; the last two only if the phone writes them into the photo).
 - **Optional photos** per eye, basic photo check only.
 - A CSV record of every attempt ("Download test record" under the photos).
 - The `ai/` folder (computer suggestion) and `speech/` folder (voice typing) the original page loads are not

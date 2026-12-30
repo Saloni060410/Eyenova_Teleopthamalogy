@@ -3260,7 +3260,7 @@ async function eyeViewer(photo, title) {
   box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v)); $('btnEyeZoomIn').onclick = () => zoom(1.4); $('btnEyeZoomOut').onclick = () => zoom(1 / 1.4); $('btnEyeZoomReset').onclick = () => { k = 1; dx = dy = 0; place(); }; $('btnEyeViewerClose').onclick = close; await view('clear');
 }
 /* how a photo was taken, in words for the main doctor */
-const eyeHow = h => ({ guided:'taken with the guide', manual:'taken without the guide check', gallery:'from the gallery, cut to the eye', cut:'cut from the eye photo', uncut:'from the gallery, no eye was recognised' }[h] || '');
+const eyeHow = h => ({ app:'taken with the phone’s camera app', guided:'taken with the guide', manual:'taken without the guide check', gallery:'from the gallery, cut to the eye', cut:'cut from the eye photo', uncut:'from the gallery, no eye was recognised' }[h] || '');
 
 /* ---------- photo check: an open-source picture model looks at the anterior segment photo and names what it may show. It runs inside the browser; the photo is not sent anywhere. ---------- */
 /* Files in the folder "ai" next to the page. Give the model file a new name when it changes: browsers keep the old one by name. */
@@ -3386,7 +3386,7 @@ const capital = s => s[0].toUpperCase() + s.slice(1);
 function intakePhotosHTML(phone) {
   const card = (k, n, title, sub) => {
     const gallery = k.startsWith('eye'), file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
-    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
+    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button><label class="ri-link">or use the phone’s camera app (1×, no zoom)<input type="file" accept="image/jpeg" capture="environment" hidden data-app="' + k + '"></label>' + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
       : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + (gallery ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' : '') + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
   };
   const cards = s => card('eye' + s, 1, 'Eye photo', 'The whole eye with both eyelids') + card('ant' + s, 2, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
@@ -3447,7 +3447,7 @@ function intakePhotos(phone, changed) {
     const cut = got.cut || { x:0, y:0 }, eye = res.eye && { cx:res.eye.cx - cut.x, cy:res.eye.cy - cut.y, major:res.eye.major };
     let views = [], failed = '';
     try {
-      const whole = got.full ? new File([await new Promise((ok, no) => got.full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' }) : null;
+      const whole = got.whole ? got.whole : got.full ? new File([await new Promise((ok, no) => got.full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' }) : null;
       const made = await (await import('./step2/enhance.js')).makeViews({ kind:k, photo:ant ? whole : file, cornea:ant ? res.eye : eye });
       if (ant) made.push({ label:'Whole frame, as taken', blob:whole });
       views = await Promise.all(made.map(async v => ({ label:v.label, buf:await v.blob.arrayBuffer(), type:'image/jpeg' })));
@@ -3482,6 +3482,22 @@ function intakePhotos(phone, changed) {
     } catch (e) {
       msg(m, 'err', e && e.name === 'NoCamera' ? 'This browser cannot open the camera here. Open the page from its web address (https) on the phone.' : 'The photo could not be taken: ' + esc(e && e.message || e));
     } finally { busy = false; }
+  });
+  /* the phone's own camera app (phones only): no live guidance, so the photo is checked with every rule afterwards */
+  qa('[data-app]').forEach(inp => inp.onchange = async () => {
+    const k = inp.dataset.app, f = inp.files[0]; inp.value = ''; if (!f || busy) return; busy = true; clear(k);
+    let full = null;
+    try {
+      preview(k, f); camText(k, true); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
+      const check = await step2(), wrong = await check.cameraAppProblem(f);
+      if (wrong) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(wrong)); return; }
+      const res = await check.checkFile(k, f, lens(), { trigger:'camera app', realEye, eyeSpots });
+      if (!alive()) return;
+      if (!res.passed) { await refused(k, res, f); return; }
+      /* from here as with the live camera: cut around the cornea, and the whole photo kept beside the close-up */
+      const bmp = await createImageBitmap(f, { imageOrientation:'from-image' }); full = document.createElement('canvas'); full.width = bmp.width; full.height = bmp.height; full.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+      await accept(k, { file:f, how:'app', full, whole:f }, res);
+    } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { if (full) full.width = 0; busy = false; }
   });
   /* gallery (eye photos only): checked as soon as it is chosen */
   qa('[data-ph]').forEach(inp => inp.onchange = async () => {

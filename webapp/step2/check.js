@@ -91,24 +91,45 @@ async function check(kind, source, w, h, cfg, lens, final, hint, spots) {
 
 const corneaOf = r => r.cornea || (r.corneas && r.corneas[0]) || null;
 
-/** Reads the camera name the phone wrote into a JPEG (EXIF LensModel, e.g. "iPhone 14 Pro back triple camera 6.86mm f/1.78"). '' if none. */
-export async function lensModel(file) {
+/** What the phone wrote into a JPEG (EXIF): the camera's name, when the picture was taken (a Date) and the digital
+ *  zoom. Anything the phone did not write is '' , null or 1. */
+export async function photoInfo(file) {
+  const info = { lens: '', taken: null, zoom: 1 };
   try {
     const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
-    if (v.getUint16(0) !== 0xFFD8) return '';
+    if (v.getUint16(0) !== 0xFFD8) return info;
     for (let o = 2; o + 4 < v.byteLength;) {
       const m = v.getUint16(o), len = v.getUint16(o + 2);
       if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {          // "Exif"
         const t = o + 10, le = v.getUint16(t) === 0x4949, u16 = x => v.getUint16(x, le), u32 = x => v.getUint32(x, le);
         const str = (n, off) => { let r = ''; for (let i = 0; i < n - 1 && t + off + i < v.byteLength; i++) r += String.fromCharCode(v.getUint8(t + off + i)); return r; };
         const find = (ifd, tag) => { const n = u16(t + ifd); for (let i = 0; i < n; i++) { const e = t + ifd + 2 + i * 12; if (u16(e) === tag) return e; } return 0; };
-        const ex = find(u32(t + 4), 0x8769); if (!ex) return '';
-        const e = find(u32(ex + 8), 0xA434); if (!e) return '';
-        const n = u32(e + 4); return n <= 4 ? str(n, e + 8 - t) : str(n, u32(e + 8));
+        const ex = find(u32(t + 4), 0x8769); if (!ex) return info;
+        const sub = u32(ex + 8), text = tag => { const e = find(sub, tag); if (!e) return ''; const n = u32(e + 4); return n <= 4 ? str(n, e + 8 - t) : str(n, u32(e + 8)); };
+        info.lens = text(0xA434);                                          // LensModel
+        const d = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(text(0x9003));      // DateTimeOriginal, the phone's own time
+        if (d) info.taken = new Date(d[1], d[2] - 1, d[3], d[4], d[5], d[6]);
+        const z = find(sub, 0xA404);                                        // DigitalZoomRatio
+        if (z) { const at = t + u32(z + 8), den = u32(at + 4); if (den && u32(at)) info.zoom = u32(at) / den; }
+        return info;
       }
       if ((m & 0xFF00) !== 0xFF00) break; o += 2 + len;
     }
   } catch (e) { /* no EXIF */ }
+  return info;
+}
+/** The camera name alone, for the test record. */
+export async function lensModel(file) { return (await photoInfo(file)).lens; }
+
+/* A photo from the phone's own camera app comes as a file, so what the live camera guarantees is checked here:
+ * taken just now (no old picture from the gallery), with the back camera, without zoom. A phone that writes no
+ * camera name or zoom into the photo cannot be checked for those. */
+const APP_MINUTES = 5;
+export async function cameraAppProblem(file) {
+  const { lens, taken, zoom } = await photoInfo(file), when = taken ? taken.getTime() : file.lastModified;
+  if (Math.abs(Date.now() - when) > APP_MINUTES * 60000) return 'This photo is not new. Take it now with the camera app.';
+  if (/front|facetime/i.test(lens)) return 'This was taken with the front camera. Use the back camera.';
+  if (zoom > 1.05) return 'This photo was zoomed (' + zoom.toFixed(1) + '×). Set the camera app to 1× and take it again.';
   return '';
 }
 
