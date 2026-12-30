@@ -18,7 +18,8 @@ on a laptop one page. Added to its photo part:
   phone's autofocus keeps readjusting. Pictures are no longer joined (that mixed in blurred ones and took about 10 s).
   Back camera only (the front camera gives an error), no zoom.
   Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
-  finder failed on close-ups), and the words ask to come closer until it has enough pixels.
+  finder failed on close-ups), and the words ask to come closer until it has enough pixels. A blurred eye reads about
+  15% too big, so the size is measured again in the sharpest picture before it is accepted.
 - **The check** (`step2/check.js`): every rule of `pipeline/rules_config.json` (`step2/anterior.js`,
   `step2/wholeeye.js`) on the whole camera picture that was kept. A photo that fails must be taken again.
 - **Distance** is measured and shown but never fails a photo (saloni, 30 Dec). A sharp eye with enough pixels is
