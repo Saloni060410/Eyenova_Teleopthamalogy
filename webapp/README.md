@@ -12,12 +12,15 @@ on a laptop one page. Added to its photo part:
   - **Anterior photo**: the macro-lens close-up. Guided camera only.
 - **Macro lens**: the power of the clip-on lens, or **iPhone macro lens**, which opens the phone's own Ultra Wide
   camera instead of the main one (no clip-on lens; iPhones with macro only). Changing it clears the photos taken with the old one.
-- **Guided camera** (`eyeCamera` in the page): the circle with the yellow dot; 10 pictures are taken by
-  themselves and joined. Back camera only (the front camera gives an error), no zoom.
+- **Guided camera** (`eyeCamera` in the page): hold the phone still for two seconds inside the circle. The page
+  measures the sharpness of the eye in every look (`eyeFocus` in `step2/check.js`, same measure as the "In focus"
+  rule) and keeps only the sharpest picture; while nothing is sharp enough it waits up to six seconds, because a
+  phone's autofocus keeps readjusting. Pictures are no longer joined (that mixed in blurred ones and took about 10 s).
+  Back camera only (the front camera gives an error), no zoom.
   Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
   finder failed on close-ups), and the words ask to come closer until it has enough pixels.
 - **The check** (`step2/check.js`): every rule of `pipeline/rules_config.json` (`step2/anterior.js`,
-  `step2/wholeeye.js`) on the sharpest full frame. A photo that fails must be taken again.
+  `step2/wholeeye.js`) on the whole camera picture that was kept. A photo that fails must be taken again.
 - **Distance** is measured and shown but never fails a photo (saloni, 30 Dec). A sharp eye with enough pixels is
   fine at any distance. The live camera says "Move a little closer" only until the eye has enough pixels.
   Too close is caught by "Whole eye in the photo" (eye photo) and "Whole cornea in the photo" (anterior).

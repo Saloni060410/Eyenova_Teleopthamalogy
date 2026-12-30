@@ -7,7 +7,7 @@
  * in the page (eyeSeek) must also see an eye there, which stops round objects from passing as eyes.
  */
 import { BASE, cv, loadOpenCV, loadConfig } from './libs.js';
-import { loadEyeFinder, checkAnterior, findEye, fitCornea } from './anterior.js';
+import { loadEyeFinder, checkAnterior, findEye, fitCornea, focusValue } from './anterior.js';
 import { checkWholeEye } from './wholeeye.js';
 
 const LOG_KEY = 'eyenovaStep2Log';
@@ -126,9 +126,11 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
   if (realEye && result.eye && found && found.ok) {
     const { min_haar_hits: need, min_confidence: sure } = cfg.real_eye, conf = result.results.eye_found.confidence;
     const hits = realEye(picture, result.eye), ok = hits >= need && conf >= sure;
-    result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: [hits, conf], limit: '≥ ' + need + ', ≥ ' + sure, ok, msg: ok ? '' : cfg.messages.real_eye });
+    // A blurred eye also makes the model unsure: then the blur is the thing to fix.
+    const blurred = result.problems.some(([name]) => name === 'focus'), why = hits >= need && blurred ? cfg.messages.blurred_eye : cfg.messages.real_eye;
+    result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: [hits, conf], limit: '≥ ' + need + ', ≥ ' + sure, ok, msg: ok ? '' : why });
     result.results.real_eye = hits;
-    if (!ok) { result.problems.unshift(['real_eye', cfg.messages.real_eye]); result.passed = false; result.message = cfg.messages.real_eye; }
+    if (!ok) { result.problems.unshift(['real_eye', why]); result.passed = false; result.message = why; }
   }
   logAttempt(kind, lens, camera, trigger, result);
   return result;
@@ -151,6 +153,15 @@ export async function locate(source, w, h, hint, eyeSpots) {
     const { masks, confidence } = await findEye(mat, hint && { cx: hint.cx * s, cy: hint.cy * s, major: hint.major * s }, !hint && eyeSpots && eyeSpots(canvas)), c = fitCornea(masks.cornea, pw, ph);
     return c && confidence >= 0.8 ? { cx: c.cx / s, cy: c.cy / s, major: c.major / s } : null;
   } finally { mat.delete(); canvas.width = 0; }
+}
+
+/** How sharp the eye is in one camera picture (a canvas), measured like the "In focus" rule. eye: { x, y, r } of the cornea, in its pixels. */
+export function eyeFocus(canvas, eye, kind, cfg) {
+  const q = 0.8 * 2 * eye.r, x = Math.max(0, Math.floor(eye.x - q)), y = Math.max(0, Math.floor(eye.y - q)), w = Math.min(canvas.width, Math.ceil(eye.x + q)) - x, h = Math.min(canvas.height, Math.ceil(eye.y + q)) - y;
+  if (w < 40 || h < 40) return 0;
+  const rgba = cv.matFromImageData(canvas.getContext('2d').getImageData(x, y, w, h)), gray = new cv.Mat();
+  try { cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY); return focusValue(gray, { cx: eye.x - x, cy: eye.y - y, major: 2 * eye.r, minor: 2 * eye.r, angle: 0 }, kind === 'ant' ? cfg : cfg.whole_eye); }
+  finally { rgba.delete(); gray.delete(); }
 }
 
 /* ------------------------------------------------------------ the full list of rules */

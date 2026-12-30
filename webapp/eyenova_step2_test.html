@@ -223,7 +223,7 @@
   /* box that follows the eye: shows what will be cut out */
   .ec-box { position:fixed; left:0; top:0; z-index:3; pointer-events:none; transition:transform .12s linear, width .12s linear, height .12s linear; } .ec-box[hidden] { display:none; } .ec-box i { position:absolute; width:22%; height:26%; max-width:34px; max-height:34px; border:3px solid #ffc233; filter:drop-shadow(0 0 2px rgba(0,0,0,.6)); } #pnlEyeCamera[data-state="ok"] .ec-box i { border-color:#35d07f; }
   .ec-box i:nth-child(1) { left:0; top:0; border-right:0; border-bottom:0; border-top-left-radius:10px; } .ec-box i:nth-child(2) { right:0; top:0; border-left:0; border-bottom:0; border-top-right-radius:10px; } .ec-box i:nth-child(3) { left:0; bottom:0; border-right:0; border-top:0; border-bottom-left-radius:10px; } .ec-box i:nth-child(4) { right:0; bottom:0; border-left:0; border-top:0; border-bottom-right-radius:10px; }
-  #pnlEyeDot { fill:#ffc233; stroke:#fff; stroke-width:.8; transition:transform .45s ease; } .ring .ec-say { font-size:21px; line-height:1.35; }
+  .ring .ec-say { font-size:21px; line-height:1.35; }
   .front .ec-marks line { stroke:#b9c9cf; } .front .ec-marks line.on { stroke:#12a35c; } .ring #btnEyeAnyway { background:#fff; color:#0b3a5b; }
   /* front camera: everything around the frame is pure white, because the screen is the lamp */
   #pnlEyeCamera.front { background:#fff; color:#0b3a5b; } #pnlEyeCamera.front .ec-hole { box-shadow:0 0 0 200vmax #fff; } #pnlEyeCamera.front .ec-say { text-shadow:none; } #pnlEyeCamera.front .ec-tip { color:#24424f; } #pnlEyeCamera.front .ec-bar { background:#d5e0e4; }
@@ -2905,7 +2905,7 @@ function eyeContrast(p, W, H, tiles, limit) {
   return o;
 }
 /* The views the main doctor can choose. */
-const EYE_VIEWS = [['clear', 'Clean & sharp', 'Joined from several pictures. Reflections of light are replaced only where another picture showed the eye there; then it is sharpened. Nothing is smoothed or painted in. Compare with the original on the left.'], ['vessels', 'Blood vessels', 'Green light only, like the red-free filter of a slit lamp: vessels and growths on the white of the eye stand out.'], ['pupil', 'Pupil and lens', 'Dark parts are lifted evenly over the whole picture, to look at the pupil. Nothing is stretched locally, so a black pupil stays the darkest part.']];
+const EYE_VIEWS = [['clear', 'Clean & sharp', 'The photo, sharpened. Nothing is smoothed or painted in. Compare with the original on the left.'], ['vessels', 'Blood vessels', 'Green light only, like the red-free filter of a slit lamp: vessels and growths on the white of the eye stand out.'], ['pupil', 'Pupil and lens', 'Dark parts are lifted evenly over the whole picture, to look at the pupil. Nothing is stretched locally, so a black pupil stays the darkest part.']];
 /* Makes one view. d: RGBA pixels, W x H, view: name from EYE_VIEWS. Returns new RGBA pixels. No view smooths the photo, paints anything in or fills reflections, because that could hide or invent a finding. */
 function eyeEnhance(d, W, H, view) {
   const n = W * H, out = new Uint8ClampedArray(n * 4), f = Math.max(1, W / 700), L = new Float32Array(n);
@@ -3108,25 +3108,26 @@ function burstSharp(d, W, H) { let s = 0, m = 0; for (let y = 2; y < H - 2; y +=
 
 /* the camera chosen last (environment = back, user = front); kept for the next photo */
 let eyeFacing = 'environment';
-const EYE_CLICKS = { steps:10, hold:900, wait:1500, relax:9000, small:58, near:170, side:{ eye:1450, ant:1250 } };      // circle capture: number of angles, shortest time per angle and longest without a recognised eye (ms), after how long pictures are taken even when no eye is recognised (ms); small / near: width of the iris in camera pixels that is too small / so large that a blurred picture means "too near"; side: largest width of the photo
+const EYE_CLICKS = { hold:2000, most:6000, relax:9000, near:170 };      // guided capture: how long the eye is watched (ms), how long at most while the camera looks for focus (ms), after how long a picture is taken even when no eye is recognised (ms); near: width of the iris in camera pixels that is so large that a blurred picture means "too near"
 /* Guided camera, like the face registration of a phone. kind: 'eye' or 'ant', side: 'Right' or 'Left'.
    The normal camera picture is shown, never enlarged. The app finds the eye inside the circle (eyeHunt), follows it with a box and crops it: lid to lid for the eye photo, the front of the eye for the anterior segment photo.
-   A dot goes round the circle in ten steps and the person follows it with the phone; at each step many pictures are looked at for about a second and the sharpest is kept. Then burstMerge joins them and takes out reflections.
-   Nothing has to be perfect; "Take now" starts at once, and after a while it goes on even when no eye is recognised, so that nobody gets stuck: then the whole circle is kept and the person is asked to look at it ('manual').
+   The eye is watched for two seconds while the phone is held still. The autofocus of a phone keeps readjusting (seen on a real iPhone, 30 Dec), so the sharpness of the eye is measured in every look
+   and only the sharpest camera picture is kept. While nothing is sharp enough yet, it waits a little longer. Pictures are not joined: that mixed in blurred ones and took about 10 seconds.
+   Nothing has to be perfect; "Take now" starts at once, and after a while it goes on even when no eye is recognised, so that nobody gets stuck ('manual').
    Front camera: the screen turns white and lights the eye; the preview is a mirror, the photo itself is not mirrored. A web page cannot raise the phone's brightness, so the person is asked to.
-   Returns { file, raw, how }: file = the joined, clean photo, raw = the best single picture exactly as the camera gave it, how = 'guided' or 'manual'; null when cancelled; throws when the camera cannot be opened. */
+   Returns { file, raw, how, full, centred }: file = the picture cut to the eye, exactly as the camera gave it, raw = null (there is no second version), full = the whole camera picture, how = 'guided' or 'manual'; null when cancelled; throws when the camera cannot be opened. */
 async function eyeCamera(kind, side, opt) {
   const K = EYE_FRAME[kind], md = navigator.mediaDevices; if (!md || !md.getUserMedia || !window.isSecureContext) throw Object.assign(new Error('This browser cannot open the camera here.'), { name:'NoCamera' });
   const facing = 'environment'; let stream = null, lamp = null;      // back camera only
   const open = async () => { stream = (await opt.check.openBackCamera(opt.lens)).stream; };      // the main back camera, the one the clip-on lens sits on; for the iPhone's own macro its Ultra Wide camera
   await open();
   const box = document.createElement('div'), marks = Array.from({ length:60 }, (_, i) => '<line x1="50" y1="1" x2="50" y2="5" transform="rotate(' + i * 6 + ' 50 50)"/>').join(''); box.id = 'pnlEyeCamera'; box.className = 'ring';
-  box.innerHTML = '<video id="vidEye" autoplay playsinline muted></video><div class="ec-hole" id="pnlEyeHole"><svg class="ec-marks" id="pnlEyeMarks" viewBox="0 0 100 100" aria-hidden="true">' + marks + '<circle id="pnlEyeDot" cx="50" cy="3" r="3.2" style="display:none"/></svg></div><div class="ec-box" id="pnlEyeBox" hidden><i></i><i></i><i></i><i></i></div>' +
+  box.innerHTML = '<video id="vidEye" autoplay playsinline muted></video><div class="ec-hole" id="pnlEyeHole"><svg class="ec-marks" id="pnlEyeMarks" viewBox="0 0 100 100" aria-hidden="true">' + marks + '</svg></div><div class="ec-box" id="pnlEyeBox" hidden><i></i><i></i><i></i><i></i></div>' +
     '<div class="ec-top"><b>' + K.title + ' · ' + side + ' eye</b><button type="button" id="btnEyeClose" aria-label="Close">✕</button></div><div class="ec-tip"></div>' +
     '<div class="ec-say" id="lblEyeSay" role="status" aria-live="polite">Starting the camera…</div><div class="ec-foot"><button type="button" id="btnEyeTorch" hidden>💡 Light</button><button type="button" id="btnEyeAnyway">● Take now</button></div>';
   document.body.appendChild(box);
   const vid = $('vidEye'), hole = $('pnlEyeHole'), say = $('lblEyeSay'), frameBox = $('pnlEyeBox'), small = document.createElement('canvas'), sx = small.getContext('2d', { willReadFrequently:true });
-  let torch = false, finish, timer = null, live = true, began = Date.now(), blind = 0, force = false, sure = 0, plan = null, step = null, eye = null, lost = 0, hint = '', widths = [], steadyAt = 0; const shots = [], done = new Promise(r => { finish = r; });
+  let torch = false, finish, timer = null, live = true, began = Date.now(), blind = 0, force = false, step = null, eye = null, lost = 0, hint = '', widths = [], steadyAt = 0; const done = new Promise(r => { finish = r; });
   const front = () => facing === 'user';
   /* camera pixels per screen pixel, and the circle in camera pixels (the picture fills the screen, so its edges are cut) */
   const scale = () => { const v = vid.getBoundingClientRect(); return Math.min(vid.videoWidth / v.width, vid.videoHeight / v.height); };
@@ -3140,7 +3141,7 @@ async function eyeCamera(kind, side, opt) {
     if (!lamp && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { if (live) lamp = l; else l.release(); }).catch(() => {});      // the screen stays on
   };
   const start = async () => {
-    vid.srcObject = stream; await vid.play().catch(() => {}); began = Date.now(); sure = 0; shots.length = 0; plan = step = eye = null; widths = []; steadyAt = 0; force = false; torch = false; const t = stream.getVideoTracks()[0], c = t.getCapabilities ? t.getCapabilities() : {};
+    vid.srcObject = stream; await vid.play().catch(() => {}); began = Date.now(); step = eye = null; widths = []; steadyAt = 0; force = false; torch = false; const t = stream.getVideoTracks()[0], c = t.getCapabilities ? t.getCapabilities() : {};
     if (c.focusMode && c.focusMode.includes('continuous')) t.applyConstraints({ advanced:[{ focusMode:'continuous' }] }).catch(() => {}); $('btnEyeTorch').hidden = !c.torch; $('btnEyeTorch').classList.remove('on'); dress();
   };
   /* the box that follows the eye on the screen */
@@ -3148,47 +3149,45 @@ async function eyeCamera(kind, side, opt) {
     frameBox.hidden = !eye || kind === 'ant'; if (frameBox.hidden) return; const v = vid.getBoundingClientRect(), k = scale(), w = 2 * eye.r / K.iris[1] / k, h = w * K.ratio, x = v.left + v.width / 2 + (front() ? -1 : 1) * (eye.x - vid.videoWidth / 2) / k, y = v.top + v.height / 2 + (eye.y - vid.videoHeight / 2) / k;
     Object.assign(frameBox.style, { width:w + 'px', height:h + 'px', transform:'translate(' + (x - w / 2) + 'px,' + (y - h / 2) + 'px)' });
   };
-  const full = document.createElement('canvas'); let fullRank = -1;
-  /* crops one full-size picture. The size is fixed with the first one (with some room, cut off at the end), so that all can be joined; a small crop is laid out larger, because joining gains real detail between the pixels. old: a picture that is no longer needed, its canvas is used again */
-  const grab = old => {
-    const z = zone(), at = eye || { x:z.x, y:z.y, r:0 }; if (!plan) { const w = eye ? 1.3 * 2 * eye.r / K.iris[1] : z.w, h = eye ? w * K.ratio : w, s = Math.min(2.5, EYE_CLICKS.side[kind] / w); plan = { w, h, s, W:Math.round(w * s), H:Math.round(h * s) }; }
-    const a = inside(at.x, at.y, plan.w, plan.h), c = old ? old.c : document.createElement('canvas'); c.width = plan.W; c.height = plan.H; const x = c.getContext('2d', { willReadFrequently:true }); x.imageSmoothingQuality = 'high'; x.drawImage(vid, a.x, a.y, a.w, a.h, 0, 0, plan.W, plan.H);
-    const m = Math.min(480, plan.W, plan.H), s = burstSharp(x.getImageData((plan.W - m) / 2 | 0, (plan.H - m) / 2 | 0, m, m).data, m, m); if (s * (eye ? 1 : 0.3) > fullRank) { fullRank = s * (eye ? 1 : 0.3); full.width = vid.videoWidth; full.height = vid.videoHeight; full.getContext('2d').drawImage(vid, 0, 0); }
-    return { c, x, rank:s * (eye ? 1 : 0.3), usable:!!eye, iris:eye ? [(at.x - a.x) * plan.W / a.w, (at.y - a.y) * plan.W / a.w, at.r * plan.W / a.w] : null };
+  /* takes one whole camera picture and keeps it when the eye in it is sharper than in the best one so far. Two canvases are used in turn, so that the phone's memory stays free */
+  let best = null, spare = document.createElement('canvas');
+  const grab = () => {
+    const c = spare, g = c.getContext('2d'), z = zone(), at = eye || { x:z.x, y:z.y, r:0 }; if (c.width !== vid.videoWidth || c.height !== vid.videoHeight) { c.width = vid.videoWidth; c.height = vid.videoHeight; } g.drawImage(vid, 0, 0);
+    let sharp; if (eye) sharp = opt.check.eyeFocus(c, eye, kind, opt.cfg); else { const m = Math.min(480, c.width, c.height); sharp = burstSharp(g.getImageData((c.width - m) / 2 | 0, (c.height - m) / 2 | 0, m, m).data, m, m) / 1000; }      // without an eye: never better than a picture with one
+    if (!best || sharp > best.sharp) { spare = best ? best.c : document.createElement('canvas'); best = { c, sharp, eye:eye && { x:at.x, y:at.y, r:at.r } }; } return sharp;
   };
   const jpg = async (c, name) => new File([await new Promise(r => c.toBlob(r, 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
-  /* joins the pictures; a much more blurred one would only soften the result */
-  const merge = async how => {
-    live = false; clearTimeout(timer); if (navigator.vibrate) navigator.vibrate(60); frameBox.hidden = true; box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 180); vid.pause(); say.textContent = 'Done. Making one sharp photo…'; await new Promise(r => setTimeout(r, 200));
-    shots.sort((p, r) => r.rank - p.rank); const best = shots[0], w = best.c.width, h = best.c.height, use = shots.filter(s => s.rank >= best.rank * 0.45), name = kind + '-' + side.toLowerCase(), rs = shots.filter(s => s.iris).map(s => s.iris[2]).sort((a, b) => a - b), R = rs[rs.length >> 1];
-    /* the final cut: the size comes from the middle value of all measurements, the place from the sharpest picture */
-    const cut = c => { if (!R || !best.iris) return c; const cw = Math.min(w, 2 * R / K.iris[1]), ch = Math.min(h, cw * K.ratio), o = document.createElement('canvas'); o.width = Math.round(cw); o.height = Math.round(ch); o.getContext('2d').drawImage(c, Math.max(0, Math.min(w - cw, best.iris[0] - cw / 2)), Math.max(0, Math.min(h - ch, best.iris[1] - ch / 2)), cw, ch, 0, 0, o.width, o.height); return o; }, raw = await jpg(cut(best.c), name + '-original');
-    try { const m = await burstMerge(use.map(s => s.x.getImageData(0, 0, w, h).data), w, h, use.map(s => s.iris), n => { say.textContent = 'Joining picture ' + n + ' of ' + use.length + '…'; }); best.x.putImageData(new ImageData(m.d, w, h), 0, 0); } catch (e) {}
-    const file = await jpg(cut(best.c), name); shots.forEach(s => { s.c.width = 0; }); finish({ file, raw, how, full, centred:!!best.iris });
+  /* cuts the best picture to the eye, with the camera's own pixels */
+  const keep = async how => {
+    live = false; clearTimeout(timer); if (navigator.vibrate) navigator.vibrate(60); frameBox.hidden = true; box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 180); vid.pause(); say.textContent = 'Done'; spare.width = 0;
+    const full = best.c, e = best.eye, z = zone(), w = e ? 2 * e.r / K.iris[1] : z.w, a = inside(e ? e.x : z.x, e ? e.y : z.y, w, e ? w * K.ratio : w), o = document.createElement('canvas'); o.width = Math.round(a.w); o.height = Math.round(a.h);
+    o.getContext('2d').drawImage(full, Math.round(a.x), Math.round(a.y), o.width, o.height, 0, 0, o.width, o.height); const file = await jpg(o, kind + '-' + side.toLowerCase()); o.width = 0; finish({ file, raw:null, how, full, centred:!!e });
   };
   let spot = null, seeing = false, looked = 0;
   const antHunt = () => {
-    if (!seeing && Date.now() - looked > 350) { seeing = true; opt.check.locate(vid, vid.videoWidth, vid.videoHeight, spot && spot.c, eyeSpots).then(c => { spot = c ? { c, at:Date.now() } : null; }).catch(() => { spot = null; }).finally(() => { seeing = false; looked = Date.now(); }); }
+    /* finding the cornea takes the phone about a second; while the picture is being taken that time is better spent looking for the sharpest moment */
+    if (!seeing && Date.now() - looked > 350 && !(step && spot && Date.now() - spot.at < 1800)) { seeing = true; opt.check.locate(vid, vid.videoWidth, vid.videoHeight, spot && spot.c, eyeSpots).then(c => { spot = c ? { c, at:Date.now() } : null; }).catch(() => { spot = null; }).finally(() => { seeing = false; looked = Date.now(); }); }
     if (!spot || Date.now() - spot.at > 3000) return null;
     const z = zone(), c = spot.c; if (Math.hypot(c.cx - z.x, c.cy - z.y) > z.w * 0.46) return null;
     const v = take(c.cx, c.cy, c.major * 1.7, c.major * 1.2, 160);
     return { x:c.cx, y:c.cy, r:c.major / 2, look:eyeLook(v.d, v.W, v.H, 12, 46) };
   };
-  /* one look at the live picture. step: { from, seen, best } of the angle that is being taken */
+  /* one look at the live picture. step: { from, seen, time } of the picture that is being taken; time: how long the eye was watched (ms) */
   const look = () => {
-    const now = Date.now(), e = kind === 'ant' ? antHunt() : eyeHunt(take, zone(), eye, now - (step ? step.seen : began) > 3000); if (e) { eye = e; lost = 0; widths.push(e.r); if (widths.length > 6) widths.shift(); } else if (++lost > 3) eye = null; follow(); const seen = !!e, l = e ? e.look : null, lum = l ? l.lum : 0, wide = e ? 2 * e.r : 0, frac = wide / Math.max(vid.videoWidth, vid.videoHeight), need = (kind === 'ant' ? opt.cfg : opt.cfg.whole_eye).min_cornea_px, big = wide >= need * (plan ? 1 : 1.06), near = kind === 'ant' ? wide > vid.videoWidth : frac > opt.cfg.whole_eye.cornea_width_frac[1], crisp = seen && l.sharp >= EYE_LIMIT.sharp * 0.6;
+    const now = Date.now(), e = kind === 'ant' ? antHunt() : eyeHunt(take, zone(), eye, now - (step ? step.seen : began) > 3000); if (e) { eye = e; lost = 0; widths.push(e.r); if (widths.length > 6) widths.shift(); } else if (++lost > 3) eye = null; follow(); const seen = !!e, l = e ? e.look : null, lum = l ? l.lum : 0, wide = e ? 2 * e.r : 0, frac = wide / Math.max(vid.videoWidth, vid.videoHeight), need = (kind === 'ant' ? opt.cfg : opt.cfg.whole_eye).min_cornea_px, big = wide >= need * (step ? 1 : 1.06), near = kind === 'ant' ? wide > vid.videoWidth : frac > opt.cfg.whole_eye.cornea_width_frac[1], crisp = seen && l.sharp >= EYE_LIMIT.sharp * 0.6, enough = 1.2 * (kind === 'ant' ? opt.cfg : opt.cfg.whole_eye).focus.min_laplacian_var;
     if (now - (step ? step.seen : began) > EYE_CLICKS.relax && !(seen && (!big || near))) force = true;      // from now on without waiting; not while the eye is seen too small or cut off, because that photo would only be refused
-    const mid = widths.slice().sort((a, b) => a - b)[widths.length >> 1], steady = !!plan || (widths.length >= 5 && widths.every(r => Math.abs(r - mid) < mid * 0.12)); if (seen && !steadyAt) steadyAt = now;
-    const good = seen && big && !near && crisp && lum > 32 && (steady || now - steadyAt > 2500), ok = good || force; let text = '';
+    const mid = widths.slice().sort((a, b) => a - b)[widths.length >> 1], steady = !!step || (widths.length >= 5 && widths.every(r => Math.abs(r - mid) < mid * 0.12)); if (seen && !steadyAt) steadyAt = now;
+    const good = seen && big && !near && lum > 32 && (steady || now - steadyAt > 2500), ok = good || force; let text = '';
+    if (step && !ok && now - step.seen > 1500) { step = null; best = null; began = now; }      // the eye was lost: start again
     if (ok) {
-      if (!step) step = { from:now, seen:now, best:null }; if (good) step.seen = now; const g = grab(step.spare); step.spare = null; if (!step.best || g.rank > step.best.rank) { step.spare = step.best; step.best = g; } else step.spare = g;
-      if (now - step.from >= (step.best.usable ? EYE_CLICKS.hold : EYE_CLICKS.wait)) { if (!shots.length) step.best.rank *= 1.1; shots.push(step.best); if (step.best.usable) sure++; step = { from:now, seen:step.seen, best:null, spare:step.spare }; if (navigator.vibrate) navigator.vibrate(25); }      // the first one looks straight at the eye: slightly preferred as the leading picture
-      text = (shots.length ? 'Move the phone slowly to the yellow dot' : 'Hold still…') + '<br><b>' + Math.min(shots.length + 1, EYE_CLICKS.steps) + '</b> of ' + EYE_CLICKS.steps;
+      if (!step) step = { from:now, seen:now, time:0 }; step.time += Math.min(700, now - step.seen); step.seen = now; const sharp = grab();
+      /* sharp enough: two seconds are enough. Otherwise the camera is still looking for focus: a little longer */
+      if (step.time >= (best.sharp >= enough || !best.eye ? EYE_CLICKS.hold : EYE_CLICKS.most)) { keep(best.eye ? 'guided' : 'manual'); return; }
+      text = sharp >= enough || !eye ? 'Hold still…' : 'Hold still, the camera is focusing…'; box.dataset.focus = sharp.toFixed(1) + ' of ' + enough.toFixed(0) + ', best ' + best.sharp.toFixed(1);
     } else if (!seen) text = 'Put one open eye inside the circle'; else if (lum <= 32) text = front() ? 'Too dark. Turn the phone brightness up' : 'Too dark. Switch on a light'; else if (!big) text = 'Move a little closer'; else if (near) text = 'Too close. Move back a little'; else text = crisp ? 'Found the eye. Hold still…' : wide > EYE_CLICKS.near ? 'Blurred: too near. Move back 2 to 3 cm' : 'Hold still, the picture is getting sharp';
-    const n = shots.length; [...$('pnlEyeMarks').children].forEach((m, i) => { if (i < 60) m.classList.toggle('on', i < n / EYE_CLICKS.steps * 60); }); const dot = $('pnlEyeDot'); dot.style.display = n ? '' : 'none'; dot.setAttribute('transform', 'rotate(' + (n - 1) * 360 / (EYE_CLICKS.steps - 1) + ' 50 50)');
+    const part = step ? Math.min(1, step.time / EYE_CLICKS.hold) : 0; [...$('pnlEyeMarks').children].forEach((m, i) => m.classList.toggle('on', i < part * 60));
     box.dataset.state = ok ? 'ok' : seen ? 'near' : 'none'; if (ok || text === hint) { if (say.innerHTML !== text) say.innerHTML = text; } hint = text;      // an instruction must be the same twice, so that the text does not flicker
-    box.dataset.why = (seen ? 'iris ' + wide.toFixed(0) + ' px, sharp ' + l.sharp.toFixed(1) + ', light ' + lum.toFixed(0) : 'no eye') + ', camera ' + vid.videoWidth + ' x ' + vid.videoHeight + ', pictures ' + n + ' (' + sure + ')';
-    if (n >= EYE_CLICKS.steps) { merge(sure >= EYE_CLICKS.steps / 2 ? 'guided' : 'manual'); return; }
+    box.dataset.why = (seen ? 'iris ' + wide.toFixed(0) + ' px, sharp ' + l.sharp.toFixed(1) + ', light ' + lum.toFixed(0) : 'no eye') + ', camera ' + vid.videoWidth + ' x ' + vid.videoHeight;
     /* a locked or covered camera gives one flat colour */
     const d = sx.getImageData(0, 0, small.width, small.height).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 164) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); } blind = !seen && hi - lo < 12 ? blind + 1 : 0; if (blind > 12) { say.textContent = 'The camera shows no picture. Open its cover or privacy switch.'; began = Date.now(); if (step) step.seen = began; force = false; }
   };

@@ -48,6 +48,7 @@
 
   "messages": {
     "eye_found": "No eye found. Point the camera at the eye.",
+    "blurred_eye": "Too blurry to be sure it is an eye. Hold still until the picture is sharp.",
     "real_eye": "This does not look like an eye. Point the camera at the patient's eye.",
     "low_resolution": "Eye too small in the photo. Move closer.",
     "cut_off": "Part of the cornea is cut off. Move back a little.",
@@ -57,7 +58,7 @@
     "move_down": "Move the phone a little down.",
     "not_straight": "Ask the patient to look straight at the lens.",
     "eyelid": "Eyelid is covering the eye. Ask the patient to open wider.",
-    "focus": "Blurry. Hold steady and tap the eye to focus.",
+    "focus": "Blurry. Hold still, or move back a little.",
     "too_dark": "Too dark. Move to better light.",
     "too_bright": "Too bright. Move the light further away.",
     "glare": "Glare on the eye. Move the light to the side.",
