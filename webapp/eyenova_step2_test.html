@@ -1942,6 +1942,7 @@ async function go(name, same, keep) {
   const need = ACCESS[name];
   if (need && !allowed(name, S.sess.role)) { toast('This screen is not available for your role.'); return; }
   S.cur = name; window.__speech.release();
+  if (name === 'rintake' || name === 'reg' && S.sess.role === REM) fetchChecker();      // "Patient Intake" and "Create Patient"
   if (name === 'intake') {
     if (!keep && S.cur0 !== 'intake') { window.__intake.reset(); S.savedSnap = null; S.visitId = null; setPatient(null); document.body.classList.remove('ddxopen'); $('btnDiagnosis').classList.remove('active'); window.__phr.setRx(null); $('chkPrintHeaderFooter').checked = false; document.body.classList.remove('printhdr'); }
     S.cur0 = 'intake'; showShell(false); setTimeout(() => { const f0 = document.querySelector('.page.front .typed .f'); if (f0) f0.focus(); }, 80); $('pnlIntake').scrollTop = 0; window.dispatchEvent(new Event('resize')); window.scrollTo(0, 0); chip(); return; }
@@ -3351,13 +3352,14 @@ async function remoteDash() {
    An eye or anterior photo is kept only when every rule passes; otherwise it must be taken again. */
 const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const step2 = () => import('./step2/check.js');
-/* The photo checker (about 15 MB) is downloaded while the worker is still on the screen, so the first photo does not
-   wait for it. Only downloaded, not started: started, it would hold memory while the camera app is open. */
+/* The photo checker (about 15 MB) is downloaded and started as soon as a patient button is pressed, so that the camera
+   opens without waiting for it. */
 let checkerAsked = false;
 function fetchChecker() {
   if (checkerAsked) return; checkerAsked = true;
-  ['vendor/ort/ort-wasm-simd-threaded.wasm', 'vendor/ort/ort-wasm-simd-threaded.mjs', 'vendor/ort/ort.wasm.min.mjs', 'vendor/opencv/opencv.js', 'step2/eye_finder.onnx']
-    .forEach(u => fetch(u).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).catch(() => { checkerAsked = false; }));
+  Promise.all(['vendor/ort/ort-wasm-simd-threaded.wasm', 'vendor/ort/ort-wasm-simd-threaded.mjs', 'vendor/ort/ort.wasm.min.mjs', 'vendor/opencv/opencv.js', 'step2/eye_finder.onnx']
+    .map(u => fetch(u).then(r => r.ok ? r.arrayBuffer() : Promise.reject())))
+    .then(step2).then(c => c.prepare('antR')).catch(() => { checkerAsked = false; });
 }
 const levelC = async (image, eye) => (await import('./step2/enhance.js')).levelC(image, eye);
 /* How strongly the eye detector (eyeSeek) sees an eye on the cornea the model found. c: that cornea, in the picture's pixels.
@@ -3387,8 +3389,9 @@ function eyeSpots(picture) {
 const EYES = { R:'right', L:'left' };
 const PHOTO_KEYS = ['eyeR', 'antR', 'eyeL', 'antL'];
 const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
-/* saloni, 30 Dec: the live camera is off on phones for now; "Take photo" opens the phone's own camera app. true brings it back, with the camera app as a second way. */
-const LIVE_CAMERA = false;
+/* saloni, 31 Dec: "Take photo" opens the live camera that guides and checks, on phones too. false opens the phone's own
+   camera app on phones instead. */
+const LIVE_CAMERA = true;
 const appInput = k => '<input type="file" accept="image/jpeg" capture="environment" hidden data-app="' + k + '">';
 const cmOf = (v, ant) => v === 'iphone' ? (ant === undefined ? '3 to 5' : ant ? '3' : '5') : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
 const capital = s => s[0].toUpperCase() + s.slice(1);
@@ -3397,7 +3400,7 @@ const capital = s => s[0].toUpperCase() + s.slice(1);
 function intakePhotosHTML(phone) {
   const card = (k, n, title, sub) => {
     const gallery = k.startsWith('eye'), file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
-    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '<label class="ri-link">or use the phone’s camera app (1×, no zoom)' + appInput(k) + '</label>' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
+    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
       : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + (gallery ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' : '') + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
   };
   const cards = s => card('eye' + s, 1, 'Eye photo', 'The whole eye with both eyelids') + card('ant' + s, 2, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');

@@ -53,7 +53,7 @@ export function sharpen(image, sigma, eye) {
 const toBlob = canvas => new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The picture could not be saved.')), 'image/jpeg', 0.95));
 
 /* Sharpening a very large picture takes more memory than a phone has, so a view is at most this many pixels. */
-const VIEW_PIXELS = 8e6;
+const VIEW_PIXELS = 12.5e6;      // a 12 megapixel phone photo is never shrunk
 
 /* One box of the photo, sharpened, as a JPEG. */
 async function piece(source, box, sigma, label, cornea) {

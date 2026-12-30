@@ -35,16 +35,17 @@ on a laptop one page. Added to its photo part:
 - **Sharpening** (`levelC` in `step2/enhance.js`), saved copies, preview and enhanced view: the iris and cornea get
   level C plus a little local contrast, the surroundings a lighter sharpening (saloni, 30 Dec). The cornea's place is
   kept with the photo (`eye`, as shares of its width); a photo saved before this gets level C everywhere.
-- **Phone's camera app** (phones only). Since 30 Dec "Take photo" on a phone opens it, and the live camera is off
-  (saloni, "for now"; `LIVE_CAMERA` in the page brings it back). No live guidance; the distance to hold is written
-  under the button and every rule runs afterwards. Refused: a photo not taken in the last 5 minutes, front camera,
+- **Phone's camera app**: off since 31 Dec (saloni: keep the live camera). `LIVE_CAMERA = false` in the page makes
+  "Take photo" on a phone open it again. No live guidance then; the distance to hold is written under the button and
+  every rule runs afterwards. Refused: a photo not taken in the last 5 minutes, front camera,
   digital zoom (`cameraAppProblem` in `step2/check.js`; the last two only if the phone writes them into the photo).
-  The page cannot lock the camera app to 1x. A laptop still shows the live camera button.
+  The page cannot lock the camera app to 1x.
 - **Large photos.** The rules run on a copy of at most 2 megapixels (`CHECK_PIXELS` in `step2/check.js`); sizes in
   pixels are still those of the full photo, and the saved and sharpened pictures are cut from the full photo. A view
-  over 8 megapixels is shrunk to that (`VIEW_PIXELS` in `step2/enhance.js`). On 160 slit-lamp pictures (5 MP), 1
+  over 12.5 megapixels is shrunk to that (`VIEW_PIXELS` in `step2/enhance.js`). On 160 slit-lamp pictures (5 MP), 1
   verdict differed from the full-size check (a borderline focus). Not tried on a real cheap phone.
-- **Early download.** The checker's files (about 15 MB) are downloaded when the photo screen opens, not started.
+- **Early download.** The checker (about 15 MB) is downloaded and started when the remote doctor presses "Patient
+  Intake" or "Create Patient".
 - **Optional photos** per eye, basic photo check only.
 - A CSV record of every attempt ("Download test record" under the photos).
 - The `ai/` folder (computer suggestion) and `speech/` folder (voice typing) the original page loads are not

@@ -10,9 +10,10 @@ ort.env.wasm.wasmPaths = BASE + 'vendor/ort/';
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 // Note: OpenCV.js's module object has a .then(), so it must never be passed to resolve().
+let cvLoading = null;      // the checker is started early, so a photo can ask while it is still loading
 export function loadOpenCV() {
   if (cv) return Promise.resolve();
-  return new Promise((resolve, reject) => {
+  return cvLoading = cvLoading || new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = BASE + 'vendor/opencv/opencv.js';
     s.onerror = () => reject(new Error('OpenCV.js could not be loaded.'));
@@ -21,7 +22,7 @@ export function loadOpenCV() {
       if (self.cv.Mat) ready(); else self.cv.onRuntimeInitialized = ready;
     };
     document.head.appendChild(s);
-  });
+  }).catch(e => { cvLoading = null; throw e; });
 }
 
 
