@@ -15,9 +15,12 @@ on a laptop one page. Added to its photo part:
 - **Guided camera** (`eyeCamera` in the page): the circle with the yellow dot; 10 pictures are taken by
   themselves and joined. Back camera only (the front camera gives an error), no zoom.
   Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
-  finder failed on close-ups), and the words ask to come closer or move back for the chosen lens.
+  finder failed on close-ups), and the words ask to come closer until it has enough pixels.
 - **The check** (`step2/check.js`): every rule of `pipeline/rules_config.json` (`step2/anterior.js`,
   `step2/wholeeye.js`) on the sharpest full frame. A photo that fails must be taken again.
+- **Distance** is measured and shown but never fails a photo (saloni, 30 Dec). A sharp eye with enough pixels is
+  fine at any distance. The live camera says "Move a little closer" only until the eye has enough pixels.
+  Too close is caught by "Whole eye in the photo" (eye photo) and "Whole cornea in the photo" (anterior).
 - **Looks like a real eye** (rule `real_eye`, this page only, not in the Python check): the Haar detector must
   also see an eye where the model found the cornea (`realEye` in the page, at least `min_haar_hits` hits),
   and the model must be at least `min_confidence` sure. Added after a laptop keyboard passed on a real iPhone.

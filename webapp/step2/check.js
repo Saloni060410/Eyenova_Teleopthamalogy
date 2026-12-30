@@ -156,7 +156,7 @@ export async function locate(source, w, h, hint, eyeSpots) {
 /* ------------------------------------------------------------ the full list of rules */
 
 const LABELS = {
-  eye_found: 'Eye found', real_eye: 'Looks like a real eye', distance: 'Distance', resolution: 'Eye big enough (pixels)', position: 'Centred',
+  eye_found: 'Eye found', real_eye: 'Looks like a real eye', distance: 'Distance', resolution: 'Eye big enough (pixels)', cornea_in: 'Whole cornea in the photo', position: 'Centred',
   in_frame: 'Whole eye in the photo', straight: 'Looking straight', gaze: 'Looking straight (gaze)', eyelid: 'Eyelid open',
   focus: 'In focus (sharp)', brightness: 'Brightness', washed_out: 'Not washed out', shadow: 'No dark shadow',
   glare: 'No glare on the eye', colour: 'Colour',

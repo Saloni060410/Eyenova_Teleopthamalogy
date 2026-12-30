@@ -39,13 +39,7 @@ def check_whole_eye(bgr, finder, fit_cornea, cfg, final=True):
     box, axis = white_extent(p)
 
     def distance():
-        lo, hi = r["cornea_width_frac"]
-        fr = round(p.cornea["major"] / max(p.w, p.h), 3)
-        if fr < lo:
-            return False, "too_far", fr
-        if fr > hi:
-            return False, "too_close", fr
-        return True, None, fr
+        return True, None, round(p.cornea["major"] / max(p.w, p.h), 3)  # measured only, never fails
 
     def in_frame():
         """Both ends of the white, along the eye's long side, stay off the photo edge."""

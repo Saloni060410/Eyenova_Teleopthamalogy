@@ -176,13 +176,17 @@ function eyeFound(p, cfg) {
 
 function distance(p, cfg, lens) {
   const [lo, hi] = cfg.lenses[lens].cornea_width_frac, frac = p.cornea.major / Math.max(p.w, p.h);
-  const lim = lo + '–' + hi + ' of the long side';
-  if (frac < lo) return [false, 'too_far', r3(frac), lim];
-  if (frac > hi) return [false, 'too_close', r3(frac), lim];
-  return [true, null, r3(frac), lim];
+  return [true, null, r3(frac), 'none, usually ' + lo + '–' + hi];   // measured only: a sharp eye with enough pixels is fine at any distance
 }
 
 function resolution(p, cfg) { return [p.cornea.major >= cfg.min_cornea_px, 'low_resolution', Math.round(p.cornea.major), '≥ ' + cfg.min_cornea_px + ' px']; }
+
+// How much of the cornea's width lies outside the left or right edge (a photo taken too close). Top and bottom are left out:
+// the lids cover them anyway, and good close-ups fill the height. The anterior photo only; the eye photo checks its white.
+function corneaIn(p, cfg) {
+  const { cx, major } = p.cornea, r = major / 2, out = Math.max(0, r - cx, cx + r - p.w) / major;
+  return [out <= cfg.max_cornea_cut, 'cut_off', r3(out), '≤ ' + cfg.max_cornea_cut + ' of its width'];
+}
 
 function position(p, cfg) {
   const [lo, hi] = cfg.centre_box, x = p.cornea.cx / p.w, y = p.cornea.cy / p.h, lim = 'centre ' + lo + '–' + hi;
@@ -283,7 +287,7 @@ export function medianFromHist(hist, n) {            // same as numpy.median for
 export const RULE = { eyeFound, distance, resolution, position, straight, eyelid, focus, brightness, washedOut, shadow, glare, colour };
 
 const RULES = [
-  ['eye_found', eyeFound], ['distance', distance], ['resolution', resolution], ['position', position],
+  ['eye_found', eyeFound], ['distance', distance], ['resolution', resolution], ['cornea_in', corneaIn], ['position', position],
   ['straight', straight], ['eyelid', eyelid], ['focus', focus], ['brightness', brightness],
   ['washed_out', washedOut], ['shadow', shadow], ['glare', glare], ['colour', colour],
 ];

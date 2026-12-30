@@ -32,10 +32,8 @@ export async function checkWholeEye(rgba, cfg, final, hint, spots) {
   let box = null, axis = 0;
 
   const distance = () => {
-    const [lo, hi] = r.cornea_width_frac, fr = r3(p.cornea.major / Math.max(p.w, p.h)), lim = lo + '–' + hi + ' of the long side';
-    if (fr < lo) return [false, 'too_far', fr, lim];
-    if (fr > hi) return [false, 'too_close', fr, lim];
-    return [true, null, fr, lim];
+    const [lo, hi] = r.cornea_width_frac, fr = r3(p.cornea.major / Math.max(p.w, p.h)), lim = 'none, usually ' + lo + '–' + hi;
+    return [true, null, fr, lim];   // measured only, see distance in anterior.js
   };
   const inFrame = () => {   // both ends of the white, along the eye's long side, stay off the photo edge
     const lim = '≥ ' + r.min_edge_margin + ' from the edge';

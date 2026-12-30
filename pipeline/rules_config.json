@@ -2,20 +2,21 @@
   "_note": "Starting values from saloni's step 2 table (24 Dec). All of them are first guesses to tune on real iPhone + macro lens photos. 26 Dec: framing rules eased (distance about +/-25%, centring, looking straight, tilt, eye size, eyelid, brightness) on saloni's request after good iPhone photos were refused; focus eased (anterior 100 to 70; eye photo 50 to 20, because saloni's sharp sample eye photo scored 21 to 65); glare, washed out, shadow, colour and eye found unchanged.",
 
   "lenses": {
-    "_note": "Working distance = 100 / power cm. The cornea's size in the photo grows in step with the lens power (about 0.875% of the long side per dioptre at the centre), so each range is about 0.70 to 1.37 times that centre. +25/+30/+40 kept from 26 Dec; +10/+20/+50 added 28 Dec on the same scale.",
+    "_note": "30 Dec, saloni: distance never fails a photo any more. cornea_width_frac is only the usual range, shown beside the measured value. Working distance = 100 / power cm. The cornea's size in the photo grows in step with the lens power (about 0.875% of the long side per dioptre at the centre), so each range is about 0.70 to 1.37 times that centre. +25/+30/+40 kept from 26 Dec; +10/+20/+50 added 28 Dec on the same scale.",
     "10": {"distance_cm": 10.0, "cornea_width_frac": [0.06, 0.12]},
     "20": {"distance_cm": 5.0, "cornea_width_frac": [0.12, 0.24]},
     "25": {"distance_cm": 4.0, "cornea_width_frac": [0.16, 0.31]},
     "30": {"distance_cm": 3.3, "cornea_width_frac": [0.18, 0.36]},
     "40": {"distance_cm": 2.5, "cornea_width_frac": [0.24, 0.48]},
     "50": {"distance_cm": 2.0, "cornea_width_frac": [0.31, 0.60]},
-    "_iphone": "iphone = the phone's own macro (Ultra Wide camera, no clip-on lens), added 29 Dec. An 11.7 mm cornea at 2.5 cm fills about 0.176 of the long side (13 mm equivalent lens); the range is 0.70 to 1.37 times that. Calculated, not yet checked on a phone.",
-    "iphone": {"distance_cm": 2.5, "cornea_width_frac": [0.12, 0.24]}
+    "_iphone": "iphone = the phone's own macro (Ultra Wide camera, no clip-on lens), added 29 Dec. An 11.7 mm cornea at 2.5 cm fills about 0.176 of the long side (13 mm equivalent lens); the range is 0.70 to 1.37 times that. Calculated, not yet checked on a phone. 30 Dec: 2.5 cm was closer than needed and uncomfortable for the patient. Calculated for a 4032 px picture: about 3 cm gives the anterior 500 px, about 5 cm the eye photo's 300 px.",
+    "iphone": {"distance_cm": 3.0, "cornea_width_frac": [0.12, 0.24]}
   },
 
   "eye_found": {"_note": "30 Dec: area 0.01 to 0.001. An eye that was found but is small was called 'not found'; the distance rule now says 'move closer' instead.", "min_cornea_area_frac": 0.001, "min_confidence": 0.80},
   "real_eye": {"_note": "Phone page only: both must hold on the cornea the model found: OpenCV Haar detector hits, and the model's own confidence. 30 Dec: confidence 0.96 added, because a laptop keyboard passed on a real iPhone (3 hits, 0.91). In test: sharp whole-eye photos 0.96 to 0.99, keyboard views up to 0.963.", "min_haar_hits": 3, "min_confidence": 0.96},
   "min_cornea_px": 500,
+  "max_cornea_cut": 0.10,
   "centre_box": [0.20, 0.80],
   "min_roundness": 0.70,
   "min_visible_cornea": 0.75,
@@ -27,7 +28,7 @@
   "colour": {"max_abs_b": 15},
 
   "whole_eye": {
-    "_note": "Eye photo: one eye at a time (left, then right), the whole eye with its eyelids, zoomed out compared with the anterior close-up. Values here replace the anterior ones above. 28 Dec: changed from one photo of both eyes to one photo per eye; cornea_width_frac and min_edge_margin are first guesses, to tune on iPhone photos. 30 Dec: lower distance limit 0.12 to 0.07, because it refused a good iPhone eye photo (0.079, 318 px); min_cornea_px still guards the detail.",
+    "_note": "Eye photo: one eye at a time (left, then right), the whole eye with its eyelids, zoomed out compared with the anterior close-up. Values here replace the anterior ones above. 28 Dec: changed from one photo of both eyes to one photo per eye; cornea_width_frac and min_edge_margin are first guesses, to tune on iPhone photos. 30 Dec: lower distance limit 0.12 to 0.07, because it refused a good iPhone eye photo (0.079, 318 px). Later on 30 Dec: distance never fails a photo; the low end is only shown, the high end only tells the live camera to say 'move back'.",
     "cornea_width_frac": [0.07, 0.40],
     "min_edge_margin": 0.01,
     "min_cornea_px": 300,
@@ -38,8 +39,6 @@
     "shadow": {"level": 30, "max_frac": 0.50},
     "messages": {
       "eye_found": "Eye not found. Point the camera at one eye, with its eyelids.",
-      "too_far": "Move closer so the eye fills more of the photo.",
-      "too_close": "Too close. Move back so the whole eye and eyelids fit.",
       "cut_off": "Part of the eye is cut off. Move back or centre the eye.",
       "low_resolution": "Eye too small in the photo. Move closer.",
       "not_straight": "Ask the patient to look straight at the camera.",
@@ -50,9 +49,8 @@
   "messages": {
     "eye_found": "No eye found. Point the camera at the eye.",
     "real_eye": "This does not look like an eye. Point the camera at the patient's eye.",
-    "too_far": "Move closer and centre the eye.",
-    "too_close": "Too close. Move back a little.",
     "low_resolution": "Eye too small in the photo. Move closer.",
+    "cut_off": "Part of the cornea is cut off. Move back a little.",
     "move_left": "Move the phone a little left.",
     "move_right": "Move the phone a little right.",
     "move_up": "Move the phone a little up.",

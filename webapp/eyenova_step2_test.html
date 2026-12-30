@@ -3176,8 +3176,8 @@ async function eyeCamera(kind, side, opt) {
   };
   /* one look at the live picture. step: { from, seen, best } of the angle that is being taken */
   const look = () => {
-    const now = Date.now(), e = kind === 'ant' ? antHunt() : eyeHunt(take, zone(), eye, now - (step ? step.seen : began) > 3000); if (e) { eye = e; lost = 0; widths.push(e.r); if (widths.length > 6) widths.shift(); } else if (++lost > 3) eye = null; follow(); const seen = !!e, l = e ? e.look : null, lum = l ? l.lum : 0, wide = e ? 2 * e.r : 0, frac = wide / Math.max(vid.videoWidth, vid.videoHeight), range = (kind === 'ant' ? opt.cfg.lenses[opt.lens] : opt.cfg.whole_eye).cornea_width_frac, big = frac >= range[0] && wide >= (kind === 'ant' ? opt.cfg : opt.cfg.whole_eye).min_cornea_px, near = frac > range[1], crisp = seen && l.sharp >= EYE_LIMIT.sharp * 0.6;
-    if (now - (step ? step.seen : began) > EYE_CLICKS.relax && !(seen && (!big || near))) force = true;      // from now on without waiting; not while the eye is seen at the wrong distance, because that photo would only be refused
+    const now = Date.now(), e = kind === 'ant' ? antHunt() : eyeHunt(take, zone(), eye, now - (step ? step.seen : began) > 3000); if (e) { eye = e; lost = 0; widths.push(e.r); if (widths.length > 6) widths.shift(); } else if (++lost > 3) eye = null; follow(); const seen = !!e, l = e ? e.look : null, lum = l ? l.lum : 0, wide = e ? 2 * e.r : 0, frac = wide / Math.max(vid.videoWidth, vid.videoHeight), need = (kind === 'ant' ? opt.cfg : opt.cfg.whole_eye).min_cornea_px, big = wide >= need * (plan ? 1 : 1.06), near = kind === 'ant' ? wide > vid.videoWidth : frac > opt.cfg.whole_eye.cornea_width_frac[1], crisp = seen && l.sharp >= EYE_LIMIT.sharp * 0.6;
+    if (now - (step ? step.seen : began) > EYE_CLICKS.relax && !(seen && (!big || near))) force = true;      // from now on without waiting; not while the eye is seen too small or cut off, because that photo would only be refused
     const mid = widths.slice().sort((a, b) => a - b)[widths.length >> 1], steady = !!plan || (widths.length >= 5 && widths.every(r => Math.abs(r - mid) < mid * 0.12)); if (seen && !steadyAt) steadyAt = now;
     const good = seen && big && !near && crisp && lum > 32 && (steady || now - steadyAt > 2500), ok = good || force; let text = '';
     if (ok) {
@@ -3368,7 +3368,7 @@ function eyeSpots(picture) {
 const EYES = { R:'right', L:'left' };
 const PHOTO_KEYS = ['eyeR', 'antR', 'eyeL', 'antL'];
 const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
-const cmOf = v => v === 'iphone' ? '2.5' : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
+const cmOf = (v, ant) => v === 'iphone' ? (ant === undefined ? '3 to 5' : ant ? '3' : '5') : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
 const capital = s => s[0].toUpperCase() + s.slice(1);
 
 /* the lens choice, the eye buttons, the two photos of each eye and the extra views. phone: the four-step screen */
@@ -3458,7 +3458,7 @@ function intakePhotos(phone, changed) {
       msg(m, 'info', 'Getting ready… (the first time this downloads about 50 MB)');
       const check = await step2(), cfg = await check.prepare(k), ant = k.startsWith('ant');
       const got = await eyeCamera(ant ? 'ant' : 'eye', capital(EYES[k.slice(-1)]), { check, cfg, lens:lens(),
-        tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens()) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
+        tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens(), ant) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
       if (!got) { m.innerHTML = before; return; }
       clear(k); msg(m, 'info', 'Checking the photo…'); await pause();
       const res = await check.checkPicture(k, got.full, lens(), { camera:'live camera', trigger:got.how, realEye, eyeSpots });

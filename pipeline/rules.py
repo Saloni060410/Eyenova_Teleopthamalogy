@@ -56,20 +56,26 @@ def distance(p, cfg, lens):
     """Cornea width as a share of the photo's long side tells the distance for this lens.
 
     The long side, so the answer is the same whether the phone is held upright or sideways.
+    Measured only, it never fails a photo: a sharp eye with enough pixels is fine at any distance.
     """
-    lo, hi = cfg["lenses"][lens]["cornea_width_frac"]
-    frac = p.cornea["major"] / max(p.w, p.h)
-    if frac < lo:
-        return False, "too_far", round(frac, 3)
-    if frac > hi:
-        return False, "too_close", round(frac, 3)
-    return True, None, round(frac, 3)
+    return True, None, round(p.cornea["major"] / max(p.w, p.h), 3)
 
 
 def resolution(p, cfg):
     """Cornea at least min_cornea_px pixels wide in the final photo."""
     px = p.cornea["major"]
     return px >= cfg["min_cornea_px"], "low_resolution", round(px)
+
+
+def cornea_in(p, cfg):
+    """How much of the cornea's width lies outside the left or right edge (a photo taken too close).
+
+    Top and bottom are left out: the lids cover them anyway, and good close-ups fill the height. The anterior photo only.
+    """
+    c = p.cornea
+    r = c["major"] / 2
+    out = max(0, r - c["cx"], c["cx"] + r - p.w) / c["major"]
+    return out <= cfg["max_cornea_cut"], "cut_off", round(out, 3)
 
 
 def position(p, cfg):
@@ -203,6 +209,7 @@ RULES = [
     ("eye_found", eye_found),
     ("distance", distance),
     ("resolution", resolution),
+    ("cornea_in", cornea_in),
     ("position", position),
     ("straight", straight),
     ("eyelid", eyelid),
