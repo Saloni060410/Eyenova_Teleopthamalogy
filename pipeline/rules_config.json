@@ -20,7 +20,7 @@
   "centre_box": [0.20, 0.80],
   "min_roundness": 0.70,
   "min_visible_cornea": 0.75,
-  "focus": {"_note": "30 Dec, new score (saloni: fix all three): fine detail / (coarse detail + floor) at a cornea of 256 px, after calming the grain. The old score (Laplacian variance, limits 100, 70, 40) counted grain as sharpness: a blurred grainy picture scored 89. On saloni's own photos: sharp ones 7 to 15, blurred ones 2 to 3. Light spots are left out, because the round spot in a blurred eye has a sharp edge. Not higher than 4.5, because sharp slit-lamp pictures of wide pupils and cataracts score about 5.", "min_sharpness": 4.5, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
+  "focus": {"_note": "30 Dec, new score (saloni: fix all three): fine detail / (coarse detail + floor) at a cornea of 256 px, after calming the grain. The old score (Laplacian variance, limits 100, 70, 40) counted grain as sharpness: a blurred grainy picture scored 89. On saloni's own photos: sharp ones 7 to 15, blurred ones 2 to 3. Light spots are left out, because the round spot in a blurred eye has a sharp edge. 5 is saloni's choice (30 Dec): 4.5 let about half of slightly blurred grainy pictures through, 5 about a quarter.", "min_sharpness": 5.0, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
   "brightness_range": [70, 190],
   "washed_out": {"level": 240, "max_frac": 0.20},
   "shadow": {"_note": "30 Dec: min_white added. Dark brown irises were refused as shadow; now the darker quarter of the white must be dark too (below min_white).", "level": 30, "max_frac": 0.20, "min_white": 60},
@@ -35,7 +35,7 @@
     "min_roundness": 0.55,
     "gaze_centre": [0.22, 0.78],
     "min_visible_cornea": 0.65,
-    "focus": {"_note": "Same score and limit as the anterior one.", "min_sharpness": 4.5, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
+    "focus": {"_note": "Same score and limit as the anterior one.", "min_sharpness": 5.0, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
     "shadow": {"level": 30, "max_frac": 0.50, "min_white": 60},
     "messages": {
       "eye_found": "Eye not found. Point the camera at one eye, with its eyelids.",
