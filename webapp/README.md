@@ -40,6 +40,11 @@ on a laptop one page. Added to its photo part:
   under the button and every rule runs afterwards. Refused: a photo not taken in the last 5 minutes, front camera,
   digital zoom (`cameraAppProblem` in `step2/check.js`; the last two only if the phone writes them into the photo).
   The page cannot lock the camera app to 1x. A laptop still shows the live camera button.
+- **Large photos.** The rules run on a copy of at most 2 megapixels (`CHECK_PIXELS` in `step2/check.js`); sizes in
+  pixels are still those of the full photo, and the saved and sharpened pictures are cut from the full photo. A view
+  over 8 megapixels is shrunk to that (`VIEW_PIXELS` in `step2/enhance.js`). On 160 slit-lamp pictures (5 MP), 1
+  verdict differed from the full-size check (a borderline focus). Not tried on a real cheap phone.
+- **Early download.** The checker's files (about 15 MB) are downloaded when the photo screen opens, not started.
 - **Optional photos** per eye, basic photo check only.
 - A CSV record of every attempt ("Download test record" under the photos).
 - The `ai/` folder (computer suggestion) and `speech/` folder (voice typing) the original page loads are not

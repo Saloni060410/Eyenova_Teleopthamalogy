@@ -3351,6 +3351,14 @@ async function remoteDash() {
    An eye or anterior photo is kept only when every rule passes; otherwise it must be taken again. */
 const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const step2 = () => import('./step2/check.js');
+/* The photo checker (about 15 MB) is downloaded while the worker is still on the screen, so the first photo does not
+   wait for it. Only downloaded, not started: started, it would hold memory while the camera app is open. */
+let checkerAsked = false;
+function fetchChecker() {
+  if (checkerAsked) return; checkerAsked = true;
+  ['vendor/ort/ort-wasm-simd-threaded.wasm', 'vendor/ort/ort-wasm-simd-threaded.mjs', 'vendor/ort/ort.wasm.min.mjs', 'vendor/opencv/opencv.js', 'step2/eye_finder.onnx']
+    .forEach(u => fetch(u).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).catch(() => { checkerAsked = false; }));
+}
 const levelC = async (image, eye) => (await import('./step2/enhance.js')).levelC(image, eye);
 /* How strongly the eye detector (eyeSeek) sees an eye on the cornea the model found. c: that cornea, in the picture's pixels.
    The part around the cornea is cut out first, at three widths, so that the size of the eye in the photo does not matter. */
@@ -3431,6 +3439,7 @@ function intakePhotos(phone, changed) {
   /* without the live camera there is no "move closer", so the distance is written under each button */
   const tips = () => qa('[data-tip]').forEach(d => { const own = lens() === 'iphone'; d.textContent = (own ? 'Take any clip-on lens off. ' : 'Macro lens on. ') + 'Hold the phone about ' + cmOf(lens(), d.dataset.tip.startsWith('ant')) + ' cm from the eye. Use 1×, no zoom.' + (!own && /iPhone/.test(navigator.userAgent) ? ' Keep the flower (macro) button off.' : ''); });
   tips();
+  fetchChecker();
   $('ri-lens').onchange = () => { tips(); localStorage.setItem('eyenovaLens', lens()); PHOTO_KEYS.forEach(k => { if (ph[k]) { clear(k); msg(pm(k), 'info', 'The lens was changed. Take this photo again.'); } }); };
   const preview = (k, f) => { const u = URL.createObjectURL(f); urls.push(u); pv(k).innerHTML = '<img alt="" src="' + u + '" style="display:block;max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--sh-line);margin-bottom:8px">'; pv(k).querySelectorAll('img').forEach(zoomable); };
   const showRules = async (k, rows) => { const html = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; if (alive()) q('[data-pr="' + k + '"]').innerHTML = html; };
@@ -3503,9 +3512,9 @@ function intakePhotos(phone, changed) {
       if (!alive()) return;
       if (!res.passed) { await refused(k, res, f); return; }
       /* from here as with the live camera: cut around the cornea, and the whole photo kept beside the close-up */
-      const bmp = await createImageBitmap(f, { imageOrientation:'from-image' }); full = document.createElement('canvas'); full.width = bmp.width; full.height = bmp.height; full.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+      full = await createImageBitmap(f, { imageOrientation:'from-image' });      // the eye is cut from the full-size photo
       await accept(k, { file:f, how:'app', full, whole:f }, res);
-    } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { if (full) full.width = 0; busy = false; }
+    } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { if (full) full.close(); busy = false; }
   });
   /* gallery (eye photos only): checked as soon as it is chosen */
   qa('[data-ph]').forEach(inp => inp.onchange = async () => {

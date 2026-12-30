@@ -52,14 +52,18 @@ export function sharpen(image, sigma, eye) {
 
 const toBlob = canvas => new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The picture could not be saved.')), 'image/jpeg', 0.95));
 
+/* Sharpening a very large picture takes more memory than a phone has, so a view is at most this many pixels. */
+const VIEW_PIXELS = 8e6;
+
 /* One box of the photo, sharpened, as a JPEG. */
 async function piece(source, box, sigma, label, cornea) {
-  const c = document.createElement('canvas'); c.width = box.w; c.height = box.h;
-  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(source, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
-  const eye = cornea && { cx: cornea.cx - box.x, cy: cornea.cy - box.y, major: cornea.major };
-  x.putImageData(sharpen(x.getImageData(0, 0, box.w, box.h), sigma, eye), 0, 0);
+  const s = Math.min(1, Math.sqrt(VIEW_PIXELS / (box.w * box.h))), w = Math.round(box.w * s), h = Math.round(box.h * s);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(source, box.x, box.y, box.w, box.h, 0, 0, w, h);
+  const eye = cornea && { cx: (cornea.cx - box.x) * s, cy: (cornea.cy - box.y) * s, major: cornea.major * s };
+  x.putImageData(sharpen(x.getImageData(0, 0, w, h), sigma * s, eye), 0, 0);
   const blob = await toBlob(c); c.width = 0;
-  return { label, blob, w: box.w, h: box.h };
+  return { label, blob, w, h };
 }
 
 /* The two anterior crops around the cornea: the eye, and the cornea with the iris. */

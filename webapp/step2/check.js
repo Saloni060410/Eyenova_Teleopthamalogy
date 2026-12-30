@@ -133,25 +133,43 @@ export async function cameraAppProblem(file) {
   return '';
 }
 
+/* A camera app can save 50 megapixels, and checking that took 2.9 GB of memory. So every rule works on a copy of at
+ * most this many pixels. The photo itself is not touched, and sizes in pixels are still those of the full photo. */
+const CHECK_PIXELS = 2e6;
+
 /**
  * Checks one picture (canvas or ImageBitmap) with every rule and records the attempt.
  * realEye(picture, cornea): how strongly the Haar detector sees an eye on the cornea the model found.
  * eyeSpots(picture): where the Haar detector sees eyes, a second opinion for the model (see findEye).
  */
-export async function checkPicture(kind, picture, lens, { camera = '', trigger = 'live', realEye, eyeSpots } = {}) {
+export async function checkPicture(kind, picture, lens, { camera = '', trigger = 'live', realEye, eyeSpots, release = false } = {}) {
   const cfg = await prepare(kind);
-  const { canvas, result } = await check(kind, picture, picture.width, picture.height, cfg, lens, true, null, eyeSpots && eyeSpots(picture));
+  const W = picture.width, H = picture.height, s = Math.min(1, Math.sqrt(CHECK_PIXELS / (W * H)));
+  let source = picture;
+  if (s < 1) {
+    source = document.createElement('canvas'); source.width = Math.round(W * s); source.height = Math.round(H * s);
+    const x = source.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(picture, 0, 0, source.width, source.height);
+    if (release) picture.close();      // the full-size copy in memory is not needed while checking
+  }
+  const w = source.width, h = source.height, k = w / W;
+  const { canvas, result } = await check(kind, source, w, h, { ...cfg, photo_scale: k }, lens, true, null, eyeSpots && eyeSpots(source));
   canvas.width = 0;
   result.eye = corneaOf(result);
   const found = result.rows.find(x => x.name === 'eye_found');
   if (realEye && result.eye && found && found.ok) {
     const { min_haar_hits: need, min_confidence: sure } = cfg.real_eye, conf = result.results.eye_found.confidence;
-    const hits = realEye(picture, result.eye), ok = hits >= need && conf >= sure;
+    const hits = realEye(source, result.eye), ok = hits >= need && conf >= sure;
     // A blurred eye also makes the model unsure: then the blur is the thing to fix.
     const blurred = result.problems.some(([name]) => name === 'focus'), why = hits >= need && blurred ? cfg.messages.blurred_eye : cfg.messages.real_eye;
     result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: [hits, conf], limit: '≥ ' + need + ', ≥ ' + sure, ok, msg: ok ? '' : why });
     result.results.real_eye = hits;
     if (!ok) { result.problems.unshift(['real_eye', why]); result.passed = false; result.message = why; }
+  }
+  if (s < 1) {      // back to the full photo's pixels
+    source.width = 0;
+    result.w = W; result.h = H;
+    const e = result.eye;
+    if (e) result.eye = { ...e, cx: e.cx / k, cy: e.cy / k, major: e.major / k, minor: e.minor / k };
   }
   logAttempt(kind, lens, camera, trigger, result);
   return result;
@@ -161,7 +179,7 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
 export async function checkFile(kind, file, lens, finders) {
   const cam = await lensModel(file);
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  try { return await checkPicture(kind, bmp, lens, { camera: cam || 'gallery', trigger: 'gallery', ...finders }); }
+  try { return await checkPicture(kind, bmp, lens, { camera: cam || 'gallery', trigger: 'gallery', release: true, ...finders }); }
   finally { bmp.close(); }
 }
 

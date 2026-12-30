@@ -179,7 +179,10 @@ function distance(p, cfg, lens) {
   return [true, null, r3(frac), 'none, usually ' + lo + '–' + hi];   // measured only: a sharp eye with enough pixels is fine at any distance
 }
 
-function resolution(p, cfg) { return [p.cornea.major >= cfg.min_cornea_px, 'low_resolution', Math.round(p.cornea.major), '≥ ' + cfg.min_cornea_px + ' px']; }
+function resolution(p, cfg) {
+  const px = p.cornea.major / (cfg.photo_scale || 1);      // in the full photo's pixels, also when a smaller copy is checked
+  return [px >= cfg.min_cornea_px, 'low_resolution', Math.round(px), '≥ ' + cfg.min_cornea_px + ' px'];
+}
 
 // How much of the cornea's width lies outside the left or right edge (a photo taken too close). Top and bottom are left out:
 // the lids cover them anyway, and good close-ups fill the height. The anterior photo only; the eye photo checks its white.
