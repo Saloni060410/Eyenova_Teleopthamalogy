@@ -3379,6 +3379,9 @@ function eyeSpots(picture) {
 const EYES = { R:'right', L:'left' };
 const PHOTO_KEYS = ['eyeR', 'antR', 'eyeL', 'antL'];
 const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
+/* saloni, 30 Dec: the live camera is off on phones for now; "Take photo" opens the phone's own camera app. true brings it back, with the camera app as a second way. */
+const LIVE_CAMERA = false;
+const appInput = k => '<input type="file" accept="image/jpeg" capture="environment" hidden data-app="' + k + '">';
 const cmOf = (v, ant) => v === 'iphone' ? (ant === undefined ? '3 to 5' : ant ? '3' : '5') : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
 const capital = s => s[0].toUpperCase() + s.slice(1);
 
@@ -3386,7 +3389,7 @@ const capital = s => s[0].toUpperCase() + s.slice(1);
 function intakePhotosHTML(phone) {
   const card = (k, n, title, sub) => {
     const gallery = k.startsWith('eye'), file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
-    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button><label class="ri-link">or use the phone’s camera app (1×, no zoom)<input type="file" accept="image/jpeg" capture="environment" hidden data-app="' + k + '"></label>' + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
+    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '<label class="ri-link">or use the phone’s camera app (1×, no zoom)' + appInput(k) + '</label>' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
       : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + (gallery ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' : '') + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
   };
   const cards = s => card('eye' + s, 1, 'Eye photo', 'The whole eye with both eyelids') + card('ant' + s, 2, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
@@ -3425,7 +3428,10 @@ function intakePhotos(phone, changed) {
 
   const clear = k => { seq[k] = (seq[k] || 0) + 1; ph[k] = null; pv(k).innerHTML = ''; q('[data-pr="' + k + '"]').innerHTML = ''; camText(k, false); update(); };
   /* photos that passed for another lens are taken again */
-  $('ri-lens').onchange = () => { localStorage.setItem('eyenovaLens', lens()); PHOTO_KEYS.forEach(k => { if (ph[k]) { clear(k); msg(pm(k), 'info', 'The lens was changed. Take this photo again.'); } }); };
+  /* without the live camera there is no "move closer", so the distance is written under each button */
+  const tips = () => qa('[data-tip]').forEach(d => { const own = lens() === 'iphone'; d.textContent = (own ? 'Take any clip-on lens off. ' : 'Macro lens on. ') + 'Hold the phone about ' + cmOf(lens(), d.dataset.tip.startsWith('ant')) + ' cm from the eye. Use 1×, no zoom.' + (!own && /iPhone/.test(navigator.userAgent) ? ' Keep the flower (macro) button off.' : ''); });
+  tips();
+  $('ri-lens').onchange = () => { tips(); localStorage.setItem('eyenovaLens', lens()); PHOTO_KEYS.forEach(k => { if (ph[k]) { clear(k); msg(pm(k), 'info', 'The lens was changed. Take this photo again.'); } }); };
   const preview = (k, f) => { const u = URL.createObjectURL(f); urls.push(u); pv(k).innerHTML = '<img alt="" src="' + u + '" style="display:block;max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--sh-line);margin-bottom:8px">'; pv(k).querySelectorAll('img').forEach(zoomable); };
   const showRules = async (k, rows) => { const html = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; if (alive()) q('[data-pr="' + k + '"]').innerHTML = html; };
   const pause = () => new Promise(r => setTimeout(r, 30));      // lets the page show its message first
@@ -3467,9 +3473,11 @@ function intakePhotos(phone, changed) {
   const refused = async (k, r, file) => { clear(k); if (file) { preview(k, file); camText(k, true); } msg(pm(k), 'err', 'Retake this photo. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list).' : r.message)); await showRules(k, r.rows); if (phone) pm(k).scrollIntoView({ behavior:'smooth', block:'start' }); logInfo(); };
   /* the guided camera (eyeCamera); the photo it gives is checked with every rule */
   qa('[data-cam]').forEach(btn => btn.onclick = async () => {
-    const k = btn.dataset.cam, m = pm(k), before = m.innerHTML; if (busy) return; busy = true;
+    const k = btn.dataset.cam, m = pm(k), before = m.innerHTML; if (busy) return;
+    if (phone && !LIVE_CAMERA) { q('[data-app="' + k + '"]').click(); return; }
+    busy = true;
     try {
-      msg(m, 'info', 'Getting ready… (the first time this downloads about 50 MB)');
+      msg(m, 'info', 'Getting ready… (the first time this downloads about 15 MB)');
       const check = await step2(), cfg = await check.prepare(k), ant = k.startsWith('ant');
       const got = await eyeCamera(ant ? 'ant' : 'eye', capital(EYES[k.slice(-1)]), { check, cfg, lens:lens(),
         tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens(), ant) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
@@ -3488,7 +3496,7 @@ function intakePhotos(phone, changed) {
     const k = inp.dataset.app, f = inp.files[0]; inp.value = ''; if (!f || busy) return; busy = true; clear(k);
     let full = null;
     try {
-      preview(k, f); camText(k, true); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
+      preview(k, f); camText(k, true); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 15 MB)');
       const check = await step2(), wrong = await check.cameraAppProblem(f);
       if (wrong) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(wrong)); return; }
       const res = await check.checkFile(k, f, lens(), { trigger:'camera app', realEye, eyeSpots });
@@ -3503,7 +3511,7 @@ function intakePhotos(phone, changed) {
   qa('[data-ph]').forEach(inp => inp.onchange = async () => {
     const k = inp.dataset.ph, f = inp.files[0]; inp.value = ''; if (!f || busy) return; busy = true; clear(k);
     try {
-      preview(k, f); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
+      preview(k, f); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 15 MB)');
       const basic = await checkPhoto(f, 'eye');   // file type, size, light, blur
       if (!basic.ok) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(basic.msg)); return; }
       const res = await (await step2()).checkFile(k, f, lens(), { realEye, eyeSpots });

@@ -18,3 +18,5 @@ Run in Google Colab (GPU) in this order:
 4. `python training/export_onnx.py --weights <results>/eye_finder_final.pt --out eye_finder.onnx`
    exports for the phone (input 1x3x288x384 RGB 0-255, output 3 probability maps)
    and checks ONNX matches PyTorch.
+
+For the phone page, make the smaller copy after every new export: `python training/shrink_model.py results/eye_finder.onnx results/eye_finder_small.onnx`.

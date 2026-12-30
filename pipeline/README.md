@@ -10,8 +10,8 @@ photo -> eye-finding model (ONNX) -> cornea oval -> rules -> PASS, or the one me
 
 Run (photos as JPEG or PNG; iPhone HEIC needs converting first):
 
-    python pipeline/check_photo.py --model eye_finder.onnx --lens 30 --csv results.csv photos/*.jpg
-    python pipeline/check_photo.py --model eye_finder.onnx --photo eye both_eyes/*.jpg
+    python pipeline/check_photo.py --model results/eye_finder_small.onnx --lens 30 --csv results.csv photos/*.jpg
+    python pipeline/check_photo.py --model results/eye_finder_small.onnx --photo eye both_eyes/*.jpg
 
 Distance uses the photo's long side, so it does not matter whether the phone was held upright or sideways.
 
