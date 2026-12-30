@@ -1,6 +1,7 @@
 /* The extra pictures made from a photo that has passed the check: the anterior crops and level C sharpening.
  * The photo itself is never changed; these are added beside it. Crops keep the photo's own pixels (no resizing),
- * and nothing is smoothed or painted in: only the brightness channel is sharpened.
+ * and nothing is smoothed or painted in: only the brightness channel is sharpened. The iris and cornea get more
+ * than what is around them (saloni, 30 Dec).
  */
 import { cv, loadOpenCV } from './libs.js';
 import { boxAround } from './anterior.js';
@@ -9,16 +10,40 @@ import { boxAround } from './anterior.js';
    so it grows with bigger photos to look the same. Differences under `floor` (grain) are left alone. */
 const C = { sigma: 1.5, amount: 1.8, floor: 2, forLongSide: 1600 };
 
-/** Sharpens an ImageData in place. */
-export function sharpen(image, sigma) {
+/* The eye against its surroundings. Inside `full` cornea radii: level C plus a little local contrast, which brings
+   out the iris lines without adding grain (wide blur of 1/`wide` of the cornea width, never more than `most` grey
+   levels, so the edge of the iris gets no halo). From `end` radii outwards: only `around`. Smooth in between. */
+const EYE = { full: 1.05, end: 2.0, around: 0.6, local: 0.8, wide: 40, most: 20 };
+
+/* Lightness minus its wide blur. Blurred on a smaller copy: the blur is wide, and a big photo would be slow. */
+function wideDetail(L, width, height, sigma) {
+  const f = Math.min(1, 3 / sigma), small = new cv.Mat(), back = new cv.Mat();
+  cv.resize(L, small, new cv.Size(Math.max(1, Math.round(width * f)), Math.max(1, Math.round(height * f))), 0, 0, cv.INTER_AREA);
+  cv.GaussianBlur(small, small, new cv.Size(0, 0), sigma * f, sigma * f, cv.BORDER_DEFAULT);
+  cv.resize(small, back, new cv.Size(width, height), 0, 0, cv.INTER_LINEAR);
+  small.delete();
+  return back;
+}
+
+/** Sharpens an ImageData in place. eye: { cx, cy, major } of the cornea in its pixels; without it, level C everywhere. */
+export function sharpen(image, sigma, eye) {
   const rgba = cv.matFromImageData(image), rgb = new cv.Mat(), lab = new cv.Mat();
   cv.cvtColor(rgba, rgb, cv.COLOR_RGBA2RGB); rgba.delete();
   cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
   const n = image.width * image.height, L = new cv.Mat(image.height, image.width, cv.CV_32F), blur = new cv.Mat();
   { const l = L.data32F, d = lab.data; for (let i = 0; i < n; i++) l[i] = d[i * 3]; }
   cv.GaussianBlur(L, blur, new cv.Size(0, 0), sigma, sigma, cv.BORDER_DEFAULT);
-  { const l = L.data32F, b = blur.data32F, d = lab.data;
-    for (let i = 0; i < n; i++) { const e = l[i] - b[i]; if (e >= C.floor || e <= -C.floor) { const v = l[i] + C.amount * e; d[i * 3] = v < 0 ? 0 : v > 255 ? 255 : v | 0; } } }
+  const wide = eye ? wideDetail(L, image.width, image.height, eye.major / EYE.wide) : null;
+  { const l = L.data32F, b = blur.data32F, d = lab.data, w = wide && wide.data32F, W = image.width, r = eye ? eye.major / 2 : 1;
+    for (let i = 0; i < n; i++) {
+      let near = 0;      // 1 on the cornea, 0 well away from it
+      if (eye) { const t = (EYE.end - Math.hypot(i % W - eye.cx, (i / W | 0) - eye.cy) / r) / (EYE.end - EYE.full); near = t >= 1 ? 1 : t <= 0 ? 0 : t * t * (3 - 2 * t); }
+      const e = l[i] - b[i];
+      let add = e >= C.floor || e <= -C.floor ? (eye ? EYE.around + (C.amount - EYE.around) * near : C.amount) * e : 0;
+      if (near) add += EYE.local * near * Math.max(-EYE.most, Math.min(EYE.most, l[i] - w[i]));
+      if (add) { const v = l[i] + add; d[i * 3] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
+    } }
+  if (wide) wide.delete();
   cv.cvtColor(lab, rgb, cv.COLOR_Lab2RGB);
   const out = image.data, d = rgb.data; for (let i = 0; i < n; i++) { out[i * 4] = d[i * 3]; out[i * 4 + 1] = d[i * 3 + 1]; out[i * 4 + 2] = d[i * 3 + 2]; }
   rgb.delete(); lab.delete(); L.delete(); blur.delete();
@@ -28,10 +53,11 @@ export function sharpen(image, sigma) {
 const toBlob = canvas => new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The picture could not be saved.')), 'image/jpeg', 0.95));
 
 /* One box of the photo, sharpened, as a JPEG. */
-async function piece(source, box, sigma, label) {
+async function piece(source, box, sigma, label, cornea) {
   const c = document.createElement('canvas'); c.width = box.w; c.height = box.h;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(source, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
-  x.putImageData(sharpen(x.getImageData(0, 0, box.w, box.h), sigma), 0, 0);
+  const eye = cornea && { cx: cornea.cx - box.x, cy: cornea.cy - box.y, major: cornea.major };
+  x.putImageData(sharpen(x.getImageData(0, 0, box.w, box.h), sigma, eye), 0, 0);
   const blob = await toBlob(c); c.width = 0;
   return { label, blob, w: box.w, h: box.h };
 }
@@ -40,18 +66,18 @@ async function piece(source, box, sigma, label) {
 async function crops(source, cornea, sigma, note) {
   const W = source.width, H = source.height, d = cornea.major;
   return [
-    await piece(source, boxAround(cornea.cx, cornea.cy, 3.3 * d, 3.3 * d / 1.5, W, H), sigma, 'Eye crop' + note),
-    await piece(source, boxAround(cornea.cx, cornea.cy, 1.3 * d, 1.3 * d * 0.94, W, H), sigma, 'Cornea and iris close-up' + note),
+    await piece(source, boxAround(cornea.cx, cornea.cy, 3.3 * d, 3.3 * d / 1.5, W, H), sigma, 'Eye crop' + note, cornea),
+    await piece(source, boxAround(cornea.cx, cornea.cy, 1.3 * d, 1.3 * d * 0.94, W, H), sigma, 'Cornea and iris close-up' + note, cornea),
   ];
 }
 
 const sigmaFor = (w, h) => C.sigma * Math.max(1, Math.max(w, h) / C.forLongSide);
 
 /** Level C on a whole ImageData, in place (the picture on the intake screen and the enhanced view). */
-export async function levelC(image) { await loadOpenCV(); return sharpen(image, sigmaFor(image.width, image.height)); }
+export async function levelC(image, eye) { await loadOpenCV(); return sharpen(image, sigmaFor(image.width, image.height), eye); }
 
 /**
- * kind 'antL' / 'antR': eye crop and close-up, sharpened. kind 'eyeL' / 'eyeR': the whole photo, sharpened only.
+ * kind 'antL' / 'antR': eye crop and close-up, sharpened. kind 'eyeL' / 'eyeR': the whole photo, sharpened.
  * cornea: from the check, in the photo's pixels. Returns [{ label, blob, w, h }].
  */
 export async function makeViews({ kind, photo, cornea }) {
@@ -59,6 +85,6 @@ export async function makeViews({ kind, photo, cornea }) {
   const one = await createImageBitmap(photo, { imageOrientation: 'from-image' }), sigma = sigmaFor(one.width, one.height);
   try {
     if (kind.startsWith('ant') && cornea) return await crops(one, cornea, sigma, ', sharpened');
-    return [await piece(one, { x: 0, y: 0, w: one.width, h: one.height }, sigma, 'Sharpened')];
+    return [await piece(one, { x: 0, y: 0, w: one.width, h: one.height }, sigma, 'Sharpened', cornea)];
   } finally { one.close(); }
 }

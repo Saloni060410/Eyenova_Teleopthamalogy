@@ -2905,7 +2905,7 @@ function eyeContrast(p, W, H, tiles, limit) {
   return o;
 }
 /* The views the main doctor can choose. */
-const EYE_VIEWS = [['clear', 'Clean & sharp', 'The photo, sharpened. Nothing is smoothed or painted in. Compare with the original on the left.'], ['vessels', 'Blood vessels', 'Green light only, like the red-free filter of a slit lamp: vessels and growths on the white of the eye stand out.'], ['pupil', 'Pupil and lens', 'Dark parts are lifted evenly over the whole picture, to look at the pupil. Nothing is stretched locally, so a black pupil stays the darkest part.']];
+const EYE_VIEWS = [['clear', 'Clean & sharp', 'The photo, sharpened, the iris and cornea more than the rest. Nothing is smoothed or painted in. Compare with the original on the left.'], ['vessels', 'Blood vessels', 'Green light only, like the red-free filter of a slit lamp: vessels and growths on the white of the eye stand out.'], ['pupil', 'Pupil and lens', 'Dark parts are lifted evenly over the whole picture, to look at the pupil. Nothing is stretched locally, so a black pupil stays the darkest part.']];
 /* Makes one view. d: RGBA pixels, W x H, view: name from EYE_VIEWS. Returns new RGBA pixels. No view smooths the photo, paints anything in or fills reflections, because that could hide or invent a finding. */
 function eyeEnhance(d, W, H, view) {
   const n = W * H, out = new Uint8ClampedArray(n * 4), f = Math.max(1, W / 700), L = new Float32Array(n);
@@ -3161,7 +3161,7 @@ async function eyeCamera(kind, side, opt) {
   const keep = async how => {
     live = false; clearTimeout(timer); if (navigator.vibrate) navigator.vibrate(60); frameBox.hidden = true; box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 180); vid.pause(); say.textContent = 'Done'; spare.width = 0;
     const full = best.c, e = best.eye, z = zone(), w = e ? 2 * e.r / K.iris[1] : z.w, a = inside(e ? e.x : z.x, e ? e.y : z.y, w, e ? w * K.ratio : w), o = document.createElement('canvas'); o.width = Math.round(a.w); o.height = Math.round(a.h);
-    o.getContext('2d').drawImage(full, Math.round(a.x), Math.round(a.y), o.width, o.height, 0, 0, o.width, o.height); const file = await jpg(o, kind + '-' + side.toLowerCase()); o.width = 0; finish({ file, raw:null, how, full, centred:!!e });
+    o.getContext('2d').drawImage(full, Math.round(a.x), Math.round(a.y), o.width, o.height, 0, 0, o.width, o.height); const file = await jpg(o, kind + '-' + side.toLowerCase()); o.width = 0; finish({ file, raw:null, how, full, centred:!!e, cut:{ x:Math.round(a.x), y:Math.round(a.y) } });
   };
   let spot = null, seeing = false, looked = 0;
   const antHunt = () => {
@@ -3241,6 +3241,8 @@ async function eyeClose(photo) {
 
 /* the untouched original of a photo, or the photo itself when there is only one */
 const eyeRaw = p => p.raw && p.raw.buf ? p.raw : p;
+/* the cornea of a kept photo in a copy of it `width` pixels wide; kept as shares of the photo's width */
+const eyeIn = (p, width) => p.eye && { cx:p.eye.cx * width, cy:p.eye.cy * width, major:p.eye.major * width };
 /* Viewer: the original photo on the left, an enhanced view on the right, moved and enlarged together (wheel, pinch or the buttons; drag to move). photo: { buf, type }, title: heading.
    The enhanced views are made here from the original each time; they are never stored in its place. */
 async function eyeViewer(photo, title) {
@@ -3249,7 +3251,7 @@ async function eyeViewer(photo, title) {
     '<div class="ev-body"><figure><div class="ev-pane"></div><figcaption>' + (photo.raw ? 'Original, untouched' : 'Original') + '</figcaption></figure><figure><div class="ev-pane"></div><figcaption id="lblEyeView"></figcaption></figure></div><div class="ev-note"><span id="lblEyeViewNote"></span> <b>Enhanced for viewing only. Always confirm on the original and on the patient.</b></div>';
   document.body.appendChild(box); const pane = box.querySelectorAll('.ev-pane'), out = document.createElement('canvas'); out.width = W; out.height = H; pane[0].appendChild(orig); pane[1].appendChild(out);
   const place = () => { const lim = z => { const m = Math.max(0, (k - 1) / 2); return Math.max(-m, Math.min(m, z)); }; dx = lim(dx); dy = lim(dy); [orig, out].forEach(c => { c.style.transform = 'translate(' + dx * 100 + '%,' + dy * 100 + '%) scale(' + k + ')'; }); }, zoom = f => { const o = k; k = Math.max(1, Math.min(8, k * f)); dx *= k / o; dy *= k / o; place(); };
-  const view = async v => { cur = v; box.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const d = EYE_VIEWS.find(x => x[0] === v); $('lblEyeView').textContent = made[v] ? d[1] : d[1] + ' (working…)'; $('lblEyeViewNote').textContent = d[2]; if (!made[v]) { await new Promise(r => setTimeout(r, 30)); made[v] = v === 'clear' ? await levelC(new ImageData(new Uint8ClampedArray(px.data), W, H)) : new ImageData(eyeEnhance(px.data, W, H, v), W, H); } if (cur !== v || !$('lblEyeView')) return; out.getContext('2d').putImageData(made[v], 0, 0); $('lblEyeView').textContent = d[1]; };
+  const view = async v => { cur = v; box.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const d = EYE_VIEWS.find(x => x[0] === v); $('lblEyeView').textContent = made[v] ? d[1] : d[1] + ' (working…)'; $('lblEyeViewNote').textContent = d[2]; if (!made[v]) { await new Promise(r => setTimeout(r, 30)); made[v] = v === 'clear' ? await levelC(new ImageData(new Uint8ClampedArray(px.data), W, H), eyeIn(photo, W)) : new ImageData(eyeEnhance(px.data, W, H, v), W, H); } if (cur !== v || !$('lblEyeView')) return; out.getContext('2d').putImageData(made[v], 0, 0); $('lblEyeView').textContent = d[1]; };
   const pts = new Map(); let gap = 0; box.querySelectorAll('.ev-pane').forEach(p => {
     p.onwheel = e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }; p.onpointerdown = e => { p.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
     p.onpointermove = e => { const a = pts.get(e.pointerId); if (!a) return; if (pts.size === 1) { const r = orig.offsetWidth || 1, q = orig.offsetHeight || 1; dx += (e.clientX - a[0]) / r; dy += (e.clientY - a[1]) / q; place(); } pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [u, v] = [...pts.values()], g = Math.hypot(u[0] - v[0], u[1] - v[1]); if (gap) zoom(g / gap); gap = g; } }; p.onpointerup = p.onpointercancel = e => { pts.delete(e.pointerId); gap = 0; };
@@ -3349,7 +3351,7 @@ async function remoteDash() {
    An eye or anterior photo is kept only when every rule passes; otherwise it must be taken again. */
 const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const step2 = () => import('./step2/check.js');
-const levelC = async image => (await import('./step2/enhance.js')).levelC(image);
+const levelC = async (image, eye) => (await import('./step2/enhance.js')).levelC(image, eye);
 /* How strongly the eye detector (eyeSeek) sees an eye on the cornea the model found. c: that cornea, in the picture's pixels.
    The part around the cornea is cut out first, at three widths, so that the size of the eye in the photo does not matter. */
 function realEye(picture, c) {
@@ -3428,9 +3430,10 @@ function intakePhotos(phone, changed) {
   const showRules = async (k, rows) => { const html = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; if (alive()) q('[data-pr="' + k + '"]').innerHTML = html; };
   const pause = () => new Promise(r => setTimeout(r, 30));      // lets the page show its message first
   const sizeOf = async f => { const b = await createImageBitmap(f, { imageOrientation:'from-image' }), s = { w:b.width, h:b.height }; b.close(); return s; };
-  const cutAround = async (full, c, ant, name) => {
+  const cutAround = async (full, c, ant, name, got) => {
     const w = Math.min(full.width, Math.round(c.major * (ant ? 2.6 : 4.5))), h = Math.min(full.height, Math.round(w * (ant ? 0.85 : 0.7))), o = document.createElement('canvas'); o.width = w; o.height = h;
-    o.getContext('2d').drawImage(full, Math.max(0, Math.min(full.width - w, c.cx - w / 2)), Math.max(0, Math.min(full.height - h, c.cy - h / 2)), w, h, 0, 0, w, h);
+    got.cut = { x:Math.max(0, Math.min(full.width - w, c.cx - w / 2)), y:Math.max(0, Math.min(full.height - h, c.cy - h / 2)) };
+    o.getContext('2d').drawImage(full, got.cut.x, got.cut.y, w, h, 0, 0, w, h);
     return new File([await new Promise((ok, no) => o.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
   };
   /* a photo that passed: keeps it, with the frame it came from and the sharpened views made beside it */
@@ -3438,22 +3441,24 @@ function intakePhotos(phone, changed) {
     const mine = seq[k], ant = k.startsWith('ant'), eyeName = EYES[k.slice(-1)]; let file = got.file, single = got.raw;
     /* the live finder never saw the eye: the pictures were cut at the circle, which may cut off part of the eye,
        so the checked frame is cut around the cornea the model found instead */
-    if (got.full && !got.centred && res.eye) file = single = await cutAround(got.full, res.eye, ant, k);
+    if (got.full && !got.centred && res.eye) file = single = await cutAround(got.full, res.eye, ant, k, got);
     preview(k, file); msg(pm(k), 'info', 'Photo passed. Making the ' + (ant ? 'crops' : 'sharpened copy') + '…');
+    /* where the cornea is in the kept photo (the check saw the whole frame): the sharpening is strongest there */
+    const cut = got.cut || { x:0, y:0 }, eye = res.eye && { cx:res.eye.cx - cut.x, cy:res.eye.cy - cut.y, major:res.eye.major };
     let views = [], failed = '';
     try {
       const whole = got.full ? new File([await new Promise((ok, no) => got.full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' }) : null;
-      const made = await (await import('./step2/enhance.js')).makeViews({ kind:k, photo:ant ? whole : file, cornea:res.eye });
+      const made = await (await import('./step2/enhance.js')).makeViews({ kind:k, photo:ant ? whole : file, cornea:ant ? res.eye : eye });
       if (ant) made.push({ label:'Whole frame, as taken', blob:whole });
       views = await Promise.all(made.map(async v => ({ label:v.label, buf:await v.blob.arrayBuffer(), type:'image/jpeg' })));
     } catch (e) { failed = ' The extra views could not be made: ' + (e.message || e); }
     const size = await sizeOf(file), buf = await file.arrayBuffer(), raw = single ? { buf:await single.arrayBuffer(), type:single.type } : null;
     if (mine !== seq[k] || !alive()) return;
-    const p = ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w:size.w, h:size.h, raw, how:got.how, check:{ passed:true, results:res.results, rows:res.rows }, views };
+    const p = ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w:size.w, h:size.h, raw, how:got.how, check:{ passed:true, results:res.results, rows:res.rows }, views, eye:eye && { cx:eye.cx / size.w, cy:eye.cy / size.w, major:eye.major / size.w } };
     pv(k).insertAdjacentHTML('beforeend', '<div class="ri-two"><button type="button" class="sh-btn ghost' + (phone ? '' : ' sm') + '" data-see="' + k + '">See the enhanced view</button></div><div class="wz-thumbs">' + views.map(v => '<div class="wz-th wz-view"><img alt="' + esc(v.label) + '" src="' + urlOf(v) + '"><div>' + esc(v.label) + '</div></div>').join('') + '</div>');
     pv(k).querySelectorAll('.wz-th img').forEach(zoomable);
     q('[data-see="' + k + '"]').onclick = () => eyeViewer(p, EYE_FRAME[ant ? 'ant' : 'eye'].title + ' · ' + eyeName + ' eye');
-    (async () => { try { const c = await eyeCanvas(new Blob([p.buf], { type:p.type }), 1200), g = c.getContext('2d'), im = pv(k).querySelector('img'); g.putImageData(await levelC(g.getImageData(0, 0, c.width, c.height)), 0, 0); if (im && im.isConnected) im.src = c.toDataURL('image/jpeg', 0.92); } catch (e) {} })();      // shown sharpened (level C), kept as it was taken
+    (async () => { try { const c = await eyeCanvas(new Blob([p.buf], { type:p.type }), 1200), g = c.getContext('2d'), im = pv(k).querySelector('img'); g.putImageData(await levelC(g.getImageData(0, 0, c.width, c.height), eyeIn(p, c.width)), 0, 0); if (im && im.isConnected) im.src = c.toDataURL('image/jpeg', 0.92); } catch (e) {} })();      // shown sharpened (level C), kept as it was taken
     msg(pm(k), failed ? 'err' : 'ok', '✓ Good photo. ' + capital(eyeName) + ' eye, ' + size.w + ' × ' + size.h + '.' + esc(failed)); camText(k, true); await showRules(k, res.rows); update(); logInfo();
     /* the computer suggestion on the close-up, only where its files (folder "ai") are on the website */
     if (ant) fetch(CHECK_DIR + CHECK_MODEL, { method:'HEAD' }).then(r => { if (!r.ok || ph[k] !== p || !pv(k)) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'sh-btn ghost ri-wide'; b.textContent = '🔍 Photo check (computer suggestion)'; b.onclick = () => { const d = document.createElement('div'); d.className = 'ri-check'; b.replaceWith(d); checkShow(d, p); }; pv(k).appendChild(b); }).catch(() => {});

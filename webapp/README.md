@@ -32,7 +32,9 @@ on a laptop one page. Added to its photo part:
   when the model's answer does not match where the Haar detector sees an eye, the model looks again there.
 - **Extra pictures** (`step2/enhance.js`), saved beside the photo. Anterior: eye crop, cornea close-up
   (sharpened) and the whole frame. Eye photo: sharpened copy.
-- **Sharpening** is level C everywhere (`levelC` in `step2/enhance.js`), also in the page's enhanced view.
+- **Sharpening** (`levelC` in `step2/enhance.js`), saved copies, preview and enhanced view: the iris and cornea get
+  level C plus a little local contrast, the surroundings a lighter sharpening (saloni, 30 Dec). The cornea's place is
+  kept with the photo (`eye`, as shares of its width); a photo saved before this gets level C everywhere.
 - **Optional photos** per eye, basic photo check only.
 - A CSV record of every attempt ("Download test record" under the photos).
 - The `ai/` folder (computer suggestion) and `speech/` folder (voice typing) the original page loads are not
