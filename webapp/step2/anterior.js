@@ -226,7 +226,7 @@ function cutStart(v, s) {
   return best;
 }
 
-/** Sharpness along the cornea's edge, with the cornea scaled to a fixed width. */
+/** Sharpness of the iris and the cornea edge: fine detail (grain calmed) compared with coarse detail, with the cornea scaled to a fixed width. */
 export function focusValue(grayMat, c, cfg) {
   const f = cfg.focus, s = f.cornea_width_px / c.major, small = new cv.Mat();
   // Only the part around the cornea is resized: a small eye would blow the whole photo up to over 1 GB.
@@ -235,16 +235,28 @@ export function focusValue(grayMat, c, cfg) {
   c = { ...c, cx: c.cx - x0, cy: c.cy - y0 };
   cv.resize(part, small, new cv.Size(0, 0), s, s, cv.INTER_AREA); part.delete();
   const outer = ovalMask(small.cols, small.rows, c, s, f.ring[1]), inner = ovalMask(small.cols, small.rows, c, s, f.ring[0]);
-  const lap = new cv.Mat(); cv.Laplacian(small, lap, cv.CV_64F);
-  const L = lap.data64F; let n = 0, s1 = 0, s2 = 0;
-  for (let i = 0; i < outer.length; i++) if (outer[i] && !inner[i]) { n++; s1 += L[i]; s2 += L[i] * L[i]; }
-  small.delete(); lap.delete();
-  return n ? s2 / n - (s1 / n) ** 2 : 0;
+  const ring = outer.map((v, i) => v && !inner[i] ? 1 : 0), inside = ovalMask(small.cols, small.rows, c, s, 0.85);
+  // light spots are left out: the edge of a spot is sharp even when the eye is not
+  const g8 = small.data.slice(), hist = new Array(256).fill(0); let n = 0;
+  for (let i = 0; i < g8.length; i++) if (inside[i]) { hist[g8[i]]++; n++; }
+  const dark = n ? medianFromHist(hist, n) : 0, calm = new cv.Mat(), spots = cv.Mat.zeros(small.rows, small.cols, cv.CV_8U), wide = cv.Mat.ones(13, 13, cv.CV_8U);
+  small.convertTo(small, cv.CV_32F); cv.GaussianBlur(small, calm, new cv.Size(0, 0), f.fine_blur);
+  const k = calm.data32F, sp = spots.data; for (let i = 0; i < g8.length; i++) if (g8[i] >= f.spot_level || (inside[i] && k[i] >= dark + f.spot_above_iris)) sp[i] = 1;
+  cv.dilate(spots, spots, wide); const lit = spots.data; n = 0; for (let i = 0; i < ring.length; i++) { if (lit[i]) ring[i] = 0; n += ring[i]; }
+  spots.delete(); wide.delete();
+  const spread = g => {      // how much detail there is in the ring
+    const lap = new cv.Mat(); cv.Laplacian(g, lap, cv.CV_32F);
+    const L = lap.data32F; let s1 = 0, s2 = 0;
+    for (let i = 0; i < ring.length; i++) if (ring[i]) { s1 += L[i]; s2 += L[i] * L[i]; }
+    lap.delete(); return s2 / n - (s1 / n) ** 2;
+  };
+  let v = 0; if (n >= 200) { v = spread(calm); cv.GaussianBlur(small, calm, new cv.Size(0, 0), f.coarse_blur); v /= spread(calm) + f.floor; }
+  small.delete(); calm.delete(); return v;
 }
 
 function focus(p, cfg) {
   const f = cfg.focus, v = focusValue(p.grayMat, p.cornea, cfg);
-  return [v >= f.min_laplacian_var, 'focus', r1(v), '≥ ' + f.min_laplacian_var];
+  return [v >= f.min_sharpness, 'focus', r1(v), '≥ ' + f.min_sharpness];
 }
 
 function brightness(p, cfg) {
@@ -257,7 +269,16 @@ function brightness(p, cfg) {
 }
 
 function washedOut(p, cfg) { const r = cfg.washed_out, g = p.gray, v = fracWhere(p.iris(), i => g[i] >= r.level); return [v <= r.max_frac, 'too_bright', r3(v), '≤ ' + r.max_frac]; }
-function shadow(p, cfg) { const r = cfg.shadow, g = p.gray, v = fracWhere(p.iris(), i => g[i] <= r.level); return [v <= r.max_frac, 'too_dark', r3(v), '≤ ' + r.max_frac]; }
+/** The photo's pixels on the white of the eye. */
+function whitePixels(p) { const o = p.oval(), cj = p.masks.conjunctiva, w = []; for (let i = 0; i < o.length; i++) if (cj[i] && !o[i]) w.push(i); return w; }
+/** The value that a quarter of the numbers lie below (whole numbers from lo up; same as numpy.percentile 25 'lower'). */
+function lowQuarter(list, lo) { const h = new Array(512).fill(0); for (const v of list) h[v - lo]++; const k = Math.floor((list.length - 1) * 0.25); let c = 0; for (let v = 0; v < h.length; v++) { c += h[v]; if (c > k) return v + lo; } }
+
+/** A real shadow: much of the cornea is dark, and part of the white too. A dark iris beside a bright white is its own colour. */
+function shadow(p, cfg) {
+  const r = cfg.shadow, g = p.gray, v = fracWhere(p.iris(), i => g[i] <= r.level), w = whitePixels(p), side = w.length >= 100 ? lowQuarter(w.map(i => g[i]), 0) : null;
+  return [v <= r.max_frac || (side !== null && side >= r.min_white), 'too_dark', [r3(v), side], '≤ ' + r.max_frac + ', or white ≥ ' + r.min_white];
+}
 
 function glare(p, cfg) {
   const r = cfg.glare, hsv = p.convert(cv.COLOR_RGB2HSV);
@@ -265,18 +286,17 @@ function glare(p, cfg) {
   return [v <= r.max_frac, 'glare', r3(v), '≤ ' + r.max_frac];
 }
 
+/** Only the palest part of the white counts, and more red than yellow always passes: a red eye is a finding, not coloured light. */
 function colour(p, cfg) {
-  const o = p.oval(), cj = p.masks.conjunctiva, white = [];
-  for (let i = 0; i < o.length; i++) if (cj[i] && !o[i]) white.push(i);
-  const lim = '|b*| ≤ ' + cfg.colour.max_abs_b;
+  const white = whitePixels(p), lim = 'yellow/blue ±' + cfg.colour.max_abs_b + ', or more red';
   if (white.length < 100) return [true, null, null, lim];   // not enough white visible to judge
   const lab = p.convert(cv.COLOR_RGB2Lab), hist = new Array(256).fill(0);
   for (const i of white) hist[lab[i * 3]]++;
-  const med = medianFromHist(hist, white.length);
-  let n = 0, s = 0;
-  for (const i of white) if (lab[i * 3] >= med) { n++; s += lab[i * 3 + 2] - 128; }
-  const b = s / n;
-  return [Math.abs(b) <= cfg.colour.max_abs_b, 'colour', r1(b), lim];
+  const med = medianFromHist(hist, white.length), bright = white.filter(i => lab[i * 3] >= med), cut = lowQuarter(bright.map(i => lab[i * 3 + 1]), 0);
+  let n = 0, a = 0, b = 0;
+  for (const i of bright) if (lab[i * 3 + 1] <= cut) { n++; a += lab[i * 3 + 1] - 128; b += lab[i * 3 + 2] - 128; }
+  a /= n; b /= n;
+  return [Math.abs(b) <= cfg.colour.max_abs_b || (b > 0 && b <= a), 'colour', [r1(b), r1(a)], lim];
 }
 
 export function medianFromHist(hist, n) {            // same as numpy.median for whole numbers

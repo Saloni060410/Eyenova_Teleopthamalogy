@@ -17,3 +17,10 @@ Distance uses the photo's long side, so it does not matter whether the phone was
 
 Not yet tested on photos. The eyelid and colour checks are first guesses to verify on real iPhone photos.
 The phone version (`webapp/step2/`) is the same rules in JavaScript reading the same rules_config.json; on 26 test photos both gave the same answers.
+
+## Focus, shadow and colour (changed 30 Dec)
+
+- **Focus** compares fine detail with coarse detail on the iris and the cornea edge, after calming the grain. Light
+  spots are left out, because the round spot in a blurred eye has a sharp edge. The old score counted grain as sharpness.
+- **Shadow** fails only when the white of the eye is dark too. A dark brown iris alone is no shadow.
+- **Colour** looks at the least red part of the white. More red than yellow passes: a red eye is a finding.

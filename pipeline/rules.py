@@ -132,10 +132,13 @@ def cut_start(v, s):
 
 
 def focus(p, cfg):
-    """Sharpness of the cornea edge (limbus): Laplacian variance in a ring around the oval.
+    """Sharpness of the iris and the cornea edge: fine detail compared with coarse detail.
 
-    The ring is resized so the cornea is always the same width, so the number
-    does not change with photo resolution or distance.
+    Grain also is fine detail, so it is calmed first (small size, light blur).
+    Comparing with coarse detail makes the number the same for dark and light
+    eyes; focus.floor stops a very blurred, grainy photo from scoring high.
+    The cornea is always resized to the same width, so the number does not
+    change with photo resolution or distance.
     """
     f = cfg["focus"]
     c = p.cornea
@@ -145,13 +148,27 @@ def focus(p, cfg):
     x0, y0 = cut_start(c["cx"] - r, s), cut_start(c["cy"] - r, s)
     part = p.gray[y0:math.ceil(c["cy"] + r), x0:math.ceil(c["cx"] + r)]
     small = cv2.resize(part, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
-    ring = np.zeros_like(small)
     centre = (round((c["cx"] - x0) * s), round((c["cy"] - y0) * s))
-    for k, val in ((f["ring"][1], 1), (f["ring"][0], 0)):
-        cv2.ellipse(ring, centre, (round(c["major"] * s * k / 2), round(c["minor"] * s * k / 2)), c["angle"], 0, 360, val, -1)
-    lap = cv2.Laplacian(small, cv2.CV_64F)
-    v = float(lap[ring > 0].var()) if (ring > 0).any() else 0.0
-    return v >= f["min_laplacian_var"], "focus", round(v, 1)
+
+    def oval(k):
+        m = np.zeros_like(small)
+        cv2.ellipse(m, centre, (round(c["major"] * s * k / 2), round(c["minor"] * s * k / 2)), c["angle"], 0, 360, 1, -1)
+        return m > 0
+
+    # light spots are left out: the edge of a spot is sharp even when the eye is not
+    inside = oval(0.85)
+    dark = float(np.median(small[inside])) if inside.any() else 0.0
+    spots = small >= f["spot_level"]
+    small = small.astype(np.float32)
+    calm = cv2.GaussianBlur(small, (0, 0), f["fine_blur"])
+    spots |= inside & (calm >= dark + f["spot_above_iris"])
+    ring = oval(f["ring"][1]) & ~oval(f["ring"][0]) & (cv2.dilate(spots.astype(np.uint8), np.ones((13, 13), np.uint8)) == 0)
+    if ring.sum() < 200:
+        return False, "focus", 0.0
+    fine, coarse = (float(cv2.Laplacian(g, cv2.CV_32F)[ring].astype(np.float64).var())
+                    for g in (calm, cv2.GaussianBlur(small, (0, 0), f["coarse_blur"])))
+    v = fine / (coarse + f["floor"])
+    return v >= f["min_sharpness"], "focus", round(v, 1)
 
 
 def brightness(p, cfg):
@@ -174,10 +191,17 @@ def washed_out(p, cfg):
 
 
 def shadow(p, cfg):
-    """No more than shadow.max_frac of the cornea in deep shadow."""
+    """A real shadow: much of the cornea is dark, and part of the white is dark too.
+
+    A dark brown iris beside a bright white is only its own colour.
+    Value: the dark part of the cornea, and the brightness of the darker quarter of the white.
+    """
     r, region = cfg["shadow"], p.iris()
     frac = float((p.gray[region] <= r["level"]).mean()) if region.any() else 0.0
-    return frac <= r["max_frac"], "too_dark", round(frac, 3)
+    white = p.masks["conjunctiva"] & ~p.oval()
+    side = float(np.percentile(p.gray[white], 25, method="lower")) if white.sum() >= 100 else None
+    ok = frac <= r["max_frac"] or (side is not None and side >= r["min_white"])
+    return ok, "too_dark", [round(frac, 3), side]
 
 
 def glare(p, cfg):
@@ -192,16 +216,22 @@ def glare(p, cfg):
 def colour(p, cfg):
     """The white of the eye should look neutral; a yellow or blue cast means a tinted bulb.
 
-    Uses the brighter half of the white (skips red vessels) and checks only
-    the yellow-blue axis, because a red eye is a finding, not a colour fault.
+    A red eye is a finding, not a colour fault. So only the palest part counts: of the
+    brighter half of the white, the quarter that is least red. Coloured light makes that part
+    more yellow than red; blood makes it more red than yellow, and then the photo passes.
+    Value: yellow (+) or blue (-), and red (+) or green (-).
     """
     white = p.masks["conjunctiva"] & ~p.oval()
     if white.sum() < 100:
         return True, None, None  # not enough white visible to judge
     lab = cv2.cvtColor(p.bgr, cv2.COLOR_BGR2LAB)
-    L, b = lab[..., 0][white], lab[..., 2][white].astype(np.float32) - 128
-    b_mean = float(b[L >= np.median(L)].mean())
-    return abs(b_mean) <= cfg["colour"]["max_abs_b"], "colour", round(b_mean, 1)
+    L, a, b = (lab[..., i][white].astype(np.int32) for i in range(3))
+    bright = L >= np.median(L)
+    a, b = a[bright] - 128, b[bright] - 128
+    pale = a <= np.percentile(a, 25, method="lower")
+    red, yellow = float(a[pale].mean()), float(b[pale].mean())
+    ok = abs(yellow) <= cfg["colour"]["max_abs_b"] or 0 < yellow <= red
+    return ok, "colour", [round(yellow, 1), round(red, 1)]
 
 
 # Fixed order: find the eye, frame it, then image quality.
