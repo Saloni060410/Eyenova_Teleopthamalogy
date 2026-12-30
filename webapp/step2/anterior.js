@@ -57,7 +57,8 @@ const sameBox = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.
 async function lookAt(rgba, box) {
   const view = rgba.roi(new cv.Rect(box.x, box.y, box.w, box.h)), part = view.clone(); view.delete();
   const r = await runModel(part); part.delete();
-  const cornea = fitCornea(r.masks.cornea, box.w, box.h);
+  let cornea = fitCornea(r.masks.cornea, box.w, box.h);
+  if (cornea && !(cornea.minor >= 8)) cornea = null;      // a speck, not an eye
   if (cornea) { cornea.cx += box.x; cornea.cy += box.y; }
   return { ...r, box, cornea };
 }
@@ -67,8 +68,19 @@ async function lookAt(rgba, box) {
  * cornea 2 to 3 times too big. It therefore looks again at a box around what it found, until the size stops changing.
  * The white of the eye comes from one wider look, so that all of it is inside. hint: { cx, cy, major } from the
  * previous live frame, used instead of the first run. Returns masks at the photo's own size.
+ * spots: [{ x, y, w }] where the page's Haar detector sees an eye (middle and width of the eye region), best first.
+ * When the eye is small the first run can land on something else; then the model looks again at those spots.
  */
-export async function findEye(rgba, hint) {
+export async function findEye(rgba, hint, spots) {
+  const first = await searchEye(rgba, hint), fits = (r, s) => {
+    const c = r.cornea, q = c ? c.major / s.w : 0;
+    return !!c && r.confidence >= 0.8 && Math.hypot(c.cx - s.x, c.cy - s.y) < 0.35 * s.w && q > 0.2 && q < 0.75;
+  };
+  if (!spots || !spots.length || spots.some(s => fits(first, s))) return first;
+  for (const s of spots) { const r = await searchEye(rgba, { cx: s.x, cy: s.y, major: 0.42 * s.w }); if (fits(r, s)) return r; }
+  return first;
+}
+async function searchEye(rgba, hint) {
   const W = rgba.cols, H = rgba.rows, full = { x: 0, y: 0, w: W, h: H };
   const tight = c => boxAround(c.cx, c.cy, 1.8 * c.major, 1.35 * c.major, W, H);
   let whole = null, best = null;
@@ -96,7 +108,7 @@ export async function findEye(rgba, hint) {
     return out;
   };
   return { masks: { conjunctiva: paste(wide.masks.conjunctiva, wide.box), cornea: paste(best.masks.cornea, best.box), pupil: paste(best.masks.pupil, best.box) },
-    confidence: best.confidence };
+    confidence: best.confidence, cornea: best.cornea };
 }
 
 /** Oval fitted to the biggest cornea blob; points on the photo border are left out. */
@@ -203,10 +215,21 @@ function eyelid(p, cfg) {
   return [v >= cfg.min_visible_cornea, 'eyelid', r3(v), lim];
 }
 
+/* Where to cut at or a little before v, so that the enlarged pixels fall where they would in the whole photo (v * s nearly whole). */
+function cutStart(v, s) {
+  let best = 0, off = 2;
+  for (let i = Math.floor(v); i > 0 && i > v - 65; i--) { const e = Math.abs(i * s - Math.round(i * s)); if (e < off - 1e-9) { off = e; best = i; } }
+  return best;
+}
+
 /** Sharpness along the cornea's edge, with the cornea scaled to a fixed width. */
 export function focusValue(grayMat, c, cfg) {
   const f = cfg.focus, s = f.cornea_width_px / c.major, small = new cv.Mat();
-  cv.resize(grayMat, small, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+  // Only the part around the cornea is resized: a small eye would blow the whole photo up to over 1 GB.
+  const r = 0.75 * c.major, W = grayMat.cols, H = grayMat.rows, x0 = cutStart(c.cx - r, s), y0 = cutStart(c.cy - r, s);
+  const part = grayMat.roi(new cv.Rect(x0, y0, Math.min(W, Math.ceil(c.cx + r)) - x0, Math.min(H, Math.ceil(c.cy + r)) - y0));
+  c = { ...c, cx: c.cx - x0, cy: c.cy - y0 };
+  cv.resize(part, small, new cv.Size(0, 0), s, s, cv.INTER_AREA); part.delete();
   const outer = ovalMask(small.cols, small.rows, c, s, f.ring[1]), inner = ovalMask(small.cols, small.rows, c, s, f.ring[0]);
   const lap = new cv.Mat(); cv.Laplacian(small, lap, cv.CV_64F);
   const L = lap.data64F; let n = 0, s1 = 0, s2 = 0;
@@ -270,8 +293,8 @@ const RULES = [
  * Returns { passed, message, results, rows, cornea }. message comes from the first failing rule,
  * as in Python; rows has every rule (also the ones after it) for the testing panel.
  */
-export async function checkAnterior(rgba, cfg, lens, final, hint) {
-  const { masks, confidence } = await findEye(rgba, hint);
+export async function checkAnterior(rgba, cfg, lens, final, hint, spots) {
+  const { masks, confidence } = await findEye(rgba, hint, spots);
   const cornea = fitCornea(masks.cornea, rgba.cols, rgba.rows);
   const p = new Photo(rgba, masks, cornea, confidence);
   const results = {}, rows = [], problems = []; let message = null;

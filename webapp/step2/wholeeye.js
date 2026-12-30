@@ -26,8 +26,8 @@ function whiteExtent(p) {
   return [[x0, y0, x1, y1], x1 - x0 >= y1 - y0 ? 0 : 1];
 }
 
-export async function checkWholeEye(rgba, cfg, final, hint) {
-  const r = mergedConfig(cfg), { masks, confidence } = await findEye(rgba, hint);
+export async function checkWholeEye(rgba, cfg, final, hint, spots) {
+  const r = mergedConfig(cfg), { masks, confidence } = await findEye(rgba, hint, spots);
   const p = new Photo(rgba, masks, fitCornea(masks.cornea, rgba.cols, rgba.rows), confidence);
   let box = null, axis = 0;
 

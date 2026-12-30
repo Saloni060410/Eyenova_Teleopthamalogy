@@ -83,9 +83,9 @@ function frameToMat(source, w, h) {
   return { canvas: c, mat: cv.matFromImageData(x.getImageData(0, 0, w, h)) };
 }
 
-async function check(kind, source, w, h, cfg, lens, final, hint) {
+async function check(kind, source, w, h, cfg, lens, final, hint, spots) {
   const { canvas, mat } = frameToMat(source, w, h);
-  try { return { canvas, result: isAnt(kind) ? await checkAnterior(mat, cfg, lens, final, hint) : await checkWholeEye(mat, cfg, final, hint) }; }
+  try { return { canvas, result: isAnt(kind) ? await checkAnterior(mat, cfg, lens, final, hint, spots) : await checkWholeEye(mat, cfg, final, hint, spots) }; }
   finally { mat.delete(); }
 }
 
@@ -115,10 +115,11 @@ export async function lensModel(file) {
 /**
  * Checks one picture (canvas or ImageBitmap) with every rule and records the attempt.
  * realEye(picture, cornea): how strongly the Haar detector sees an eye on the cornea the model found.
+ * eyeSpots(picture): where the Haar detector sees eyes, a second opinion for the model (see findEye).
  */
-export async function checkPicture(kind, picture, lens, { camera = '', trigger = 'live', realEye } = {}) {
+export async function checkPicture(kind, picture, lens, { camera = '', trigger = 'live', realEye, eyeSpots } = {}) {
   const cfg = await prepare(kind);
-  const { canvas, result } = await check(kind, picture, picture.width, picture.height, cfg, lens, true);
+  const { canvas, result } = await check(kind, picture, picture.width, picture.height, cfg, lens, true, null, eyeSpots && eyeSpots(picture));
   canvas.width = 0;
   result.eye = corneaOf(result);
   const found = result.rows.find(x => x.name === 'eye_found');
@@ -133,20 +134,20 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
 }
 
 /** Checks a photo file from the gallery (eye photos only). */
-export async function checkFile(kind, file, lens, realEye) {
+export async function checkFile(kind, file, lens, finders) {
   const cam = await lensModel(file);
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  try { return await checkPicture(kind, bmp, lens, { camera: cam || 'gallery', trigger: 'gallery', realEye }); }
+  try { return await checkPicture(kind, bmp, lens, { camera: cam || 'gallery', trigger: 'gallery', ...finders }); }
   finally { bmp.close(); }
 }
 
 /** The cornea in the live picture, from a small copy of it, in the picture's own pixels; null when there is none.
  *  hint: the last answer, which saves one run of the model. */
-export async function locate(source, w, h, hint) {
+export async function locate(source, w, h, hint, eyeSpots) {
   const s = Math.min(1, 640 / Math.max(w, h)), pw = Math.round(w * s), ph = Math.round(h * s);
   const { canvas, mat } = frameToMat(source, pw, ph);
   try {
-    const { masks, confidence } = await findEye(mat, hint && { cx: hint.cx * s, cy: hint.cy * s, major: hint.major * s }), c = fitCornea(masks.cornea, pw, ph);
+    const { masks, confidence } = await findEye(mat, hint && { cx: hint.cx * s, cy: hint.cy * s, major: hint.major * s }, !hint && eyeSpots && eyeSpots(canvas)), c = fitCornea(masks.cornea, pw, ph);
     return c && confidence >= 0.8 ? { cx: c.cx / s, cy: c.cy / s, major: c.major / s } : null;
   } finally { mat.delete(); canvas.width = 0; }
 }

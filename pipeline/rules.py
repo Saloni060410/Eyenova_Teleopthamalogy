@@ -9,6 +9,8 @@ and so on.
 Thresholds live in rules_config.json. They are starting values to tune on
 real iPhone + macro lens photos.
 """
+import math
+
 import cv2
 import numpy as np
 
@@ -111,6 +113,18 @@ def eyelid(p, cfg):
     return visible >= cfg["min_visible_cornea"], "eyelid", round(float(visible), 3)
 
 
+def cut_start(v, s):
+    """Where to cut at or a little before v, so that the enlarged pixels fall where they would in the whole photo."""
+    best, off = 0, 2.0
+    i = math.floor(v)
+    while i > 0 and i > v - 65:
+        e = abs(i * s - round(i * s))
+        if e < off - 1e-9:
+            best, off = i, e
+        i -= 1
+    return best
+
+
 def focus(p, cfg):
     """Sharpness of the cornea edge (limbus): Laplacian variance in a ring around the oval.
 
@@ -120,9 +134,13 @@ def focus(p, cfg):
     f = cfg["focus"]
     c = p.cornea
     s = f["cornea_width_px"] / c["major"]
-    small = cv2.resize(p.gray, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    # only the part around the cornea is resized: a small eye would blow the whole photo up to over 1 GB
+    r = 0.75 * c["major"]
+    x0, y0 = cut_start(c["cx"] - r, s), cut_start(c["cy"] - r, s)
+    part = p.gray[y0:math.ceil(c["cy"] + r), x0:math.ceil(c["cx"] + r)]
+    small = cv2.resize(part, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
     ring = np.zeros_like(small)
-    centre = (round(c["cx"] * s), round(c["cy"] * s))
+    centre = (round((c["cx"] - x0) * s), round((c["cy"] - y0) * s))
     for k, val in ((f["ring"][1], 1), (f["ring"][0], 0)):
         cv2.ellipse(ring, centre, (round(c["major"] * s * k / 2), round(c["minor"] * s * k / 2)), c["angle"], 0, 360, val, -1)
     lap = cv2.Laplacian(small, cv2.CV_64F)

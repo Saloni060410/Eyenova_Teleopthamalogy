@@ -13,7 +13,7 @@
     "iphone": {"distance_cm": 2.5, "cornea_width_frac": [0.12, 0.24]}
   },
 
-  "eye_found": {"min_cornea_area_frac": 0.01, "min_confidence": 0.80},
+  "eye_found": {"_note": "30 Dec: area 0.01 to 0.001. An eye that was found but is small was called 'not found'; the distance rule now says 'move closer' instead.", "min_cornea_area_frac": 0.001, "min_confidence": 0.80},
   "real_eye": {"_note": "Phone page only: OpenCV Haar detector hits needed on the cornea the model found.", "min_haar_hits": 3},
   "min_cornea_px": 500,
   "centre_box": [0.20, 0.80],

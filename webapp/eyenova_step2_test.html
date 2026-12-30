@@ -3168,7 +3168,7 @@ async function eyeCamera(kind, side, opt) {
   };
   let spot = null, seeing = false, looked = 0;
   const antHunt = () => {
-    if (!seeing && Date.now() - looked > 350) { seeing = true; opt.check.locate(vid, vid.videoWidth, vid.videoHeight, spot && spot.c).then(c => { spot = c ? { c, at:Date.now() } : null; }).catch(() => { spot = null; }).finally(() => { seeing = false; looked = Date.now(); }); }
+    if (!seeing && Date.now() - looked > 350) { seeing = true; opt.check.locate(vid, vid.videoWidth, vid.videoHeight, spot && spot.c, eyeSpots).then(c => { spot = c ? { c, at:Date.now() } : null; }).catch(() => { spot = null; }).finally(() => { seeing = false; looked = Date.now(); }); }
     if (!spot || Date.now() - spot.at > 3000) return null;
     const z = zone(), c = spot.c; if (Math.hypot(c.cx - z.x, c.cy - z.y) > z.w * 0.46) return null;
     const v = take(c.cx, c.cy, c.major * 1.7, c.major * 1.2, 160);
@@ -3176,8 +3176,8 @@ async function eyeCamera(kind, side, opt) {
   };
   /* one look at the live picture. step: { from, seen, best } of the angle that is being taken */
   const look = () => {
-    const now = Date.now(), e = kind === 'ant' ? antHunt() : eyeHunt(take, zone(), eye, now - (step ? step.seen : began) > 3000); if (e) { eye = e; lost = 0; widths.push(e.r); if (widths.length > 6) widths.shift(); } else if (++lost > 3) eye = null; follow(); const seen = !!e, l = e ? e.look : null, lum = l ? l.lum : 0, wide = e ? 2 * e.r : 0, frac = wide / Math.max(vid.videoWidth, vid.videoHeight), range = (kind === 'ant' ? opt.cfg.lenses[opt.lens] : opt.cfg.whole_eye).cornea_width_frac, big = frac >= range[0] * 0.85, near = frac > range[1] * 1.15, crisp = seen && l.sharp >= EYE_LIMIT.sharp * 0.6;
-    if (now - (step ? step.seen : began) > EYE_CLICKS.relax) force = true;      // from now on without waiting
+    const now = Date.now(), e = kind === 'ant' ? antHunt() : eyeHunt(take, zone(), eye, now - (step ? step.seen : began) > 3000); if (e) { eye = e; lost = 0; widths.push(e.r); if (widths.length > 6) widths.shift(); } else if (++lost > 3) eye = null; follow(); const seen = !!e, l = e ? e.look : null, lum = l ? l.lum : 0, wide = e ? 2 * e.r : 0, frac = wide / Math.max(vid.videoWidth, vid.videoHeight), range = (kind === 'ant' ? opt.cfg.lenses[opt.lens] : opt.cfg.whole_eye).cornea_width_frac, big = frac >= range[0] && wide >= (kind === 'ant' ? opt.cfg : opt.cfg.whole_eye).min_cornea_px, near = frac > range[1], crisp = seen && l.sharp >= EYE_LIMIT.sharp * 0.6;
+    if (now - (step ? step.seen : began) > EYE_CLICKS.relax && !(seen && (!big || near))) force = true;      // from now on without waiting; not while the eye is seen at the wrong distance, because that photo would only be refused
     const mid = widths.slice().sort((a, b) => a - b)[widths.length >> 1], steady = !!plan || (widths.length >= 5 && widths.every(r => Math.abs(r - mid) < mid * 0.12)); if (seen && !steadyAt) steadyAt = now;
     const good = seen && big && !near && crisp && lum > 32 && (steady || now - steadyAt > 2500), ok = good || force; let text = '';
     if (ok) {
@@ -3359,6 +3359,12 @@ function realEye(picture, c) {
   }
   return best;
 }
+/* Where sir's detector sees eyes in a whole picture: [{ x, y, w }], best first. A second opinion for the model, which can miss an eye that is small in the picture. */
+function eyeSpots(picture) {
+  const k = Math.min(1, 420 / Math.max(picture.width, picture.height)), t = document.createElement('canvas'); t.width = Math.round(picture.width * k); t.height = Math.round(picture.height * k);
+  const q = t.getContext('2d', { willReadFrequently:true }); q.drawImage(picture, 0, 0, t.width, t.height); const d = q.getImageData(0, 0, t.width, t.height).data, g = new Float32Array(t.width * t.height); for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  return eyeSeek(g, t.width, t.height, 24, Math.min(t.width, t.height) * 0.95).filter(e => e.n >= 3).slice(0, 3).map(e => ({ x:e.x / k, y:e.y / k, w:e.w / k }));
+}
 const EYES = { R:'right', L:'left' };
 const PHOTO_KEYS = ['eyeR', 'antR', 'eyeL', 'antL'];
 const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
@@ -3455,7 +3461,7 @@ function intakePhotos(phone, changed) {
         tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens()) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
       if (!got) { m.innerHTML = before; return; }
       clear(k); msg(m, 'info', 'Checking the photo…'); await pause();
-      const res = await check.checkPicture(k, got.full, lens(), { camera:'live camera', trigger:got.how, realEye });
+      const res = await check.checkPicture(k, got.full, lens(), { camera:'live camera', trigger:got.how, realEye, eyeSpots });
       if (!alive()) return;
       if (res.passed) await accept(k, got, res); else await refused(k, res, got.file);
       got.full.width = 0;
@@ -3470,7 +3476,7 @@ function intakePhotos(phone, changed) {
       preview(k, f); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 50 MB)');
       const basic = await checkPhoto(f, 'eye');   // file type, size, light, blur
       if (!basic.ok) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(basic.msg)); return; }
-      const res = await (await step2()).checkFile(k, f, lens(), realEye);
+      const res = await (await step2()).checkFile(k, f, lens(), { realEye, eyeSpots });
       if (!res.passed) await refused(k, res, f); else await accept(k, { file:f, how:'gallery' }, res);
     } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { busy = false; }
   });
