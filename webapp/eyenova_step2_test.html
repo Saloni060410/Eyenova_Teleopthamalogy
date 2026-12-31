@@ -3283,7 +3283,7 @@ function checkLoad() {
   if (!checkReady) checkReady = (async () => {
     const dir = new URL(CHECK_DIR, location.href).href;
     if (!window.ort) await new Promise((ok, no) => { const t = document.createElement('script'); t.src = dir + 'ort.wasm.min.js'; t.onload = ok; t.onerror = () => no(new Error('The photo check could not be loaded. Is the folder “ai” uploaded?')); document.head.appendChild(t); });
-    window.ort.env.wasm.wasmPaths = dir; window.ort.env.wasm.numThreads = 1;
+    window.ort.env.wasm.wasmPaths = new URL('vendor/ort/', location.href).href; window.ort.env.wasm.numThreads = 1;      // the same engine files the photo rules use, so they download once
     const r = await fetch(dir + CHECK_MODEL); if (!r.ok) throw new Error('The photo check could not be loaded. Is the folder “ai” uploaded?');
     return window.ort.InferenceSession.create(await r.arrayBuffer());
   })().catch(e => { checkReady = null; throw e; });      // after a failure the next try starts again
@@ -3318,7 +3318,7 @@ function checkMark(cv, pic, heat) {
 }
 /* Runs the check and shows the result in box. */
 async function checkShow(box, photo) {
-  const old = 'The first time this loads about 50 MB, then it stays in the browser.'; msg(box, 'info', 'Checking the photo… ' + old); let r;
+  const old = 'The first time this loads about 35 MB, then it stays in the browser.'; msg(box, 'info', 'Checking the photo… ' + old); let r;
   try { r = await eyeCheck(photo); } catch (e) { if (box.isConnected) { msg(box, 'info', esc(e && e.message || 'The photo check did not work.')); if (location.protocol !== 'file:') { const b = document.createElement('button'); b.type = 'button'; b.className = 'sh-btn ghost sm'; b.textContent = 'Try again'; b.onclick = () => checkShow(box, photo); box.appendChild(b); } } return; }
   if (!box.isConnected) return;
   const limit = '<div class="sh-mut" style="margin-top:8px">A computer suggestion, not a diagnosis. It can miss things and can be wrong. It does <b>not</b> look for a foreign body, glaucoma, uveitis or lid problems. The doctor decides.</div>';
