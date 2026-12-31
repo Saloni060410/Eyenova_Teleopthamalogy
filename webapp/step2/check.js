@@ -31,26 +31,38 @@ export async function openBackCamera(lens) {
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || !window.isSecureContext) throw new Error('This browser cannot open the camera here.');
   const size = { width: { ideal: 4032 }, height: { ideal: 3024 } };
   const open = video => navigator.mediaDevices.getUserMedia({ video, audio: false });
-  let stream;
-  try { stream = await open({ facingMode: { exact: 'environment' }, ...size }); }
-  catch (e) {
-    if (e.name === 'NotAllowedError') throw new Error('The camera is blocked. Allow the camera for this page in the browser settings.');
-    if (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') throw new Error('No back camera was found. Use a phone and its back camera.');
-    throw new Error('The camera could not be opened.');
-  }
-  // iPhone: name the camera, because the multi-camera switches lenses by itself.
   const name = lens === 'iphone' ? /^back ultra wide camera$/i : /^back camera$/i;
-  const main = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && name.test(d.label.trim()));
-  if (lens === 'iphone' && !main) { stream.getTracks().forEach(t => t.stop()); throw new Error('The iPhone macro camera was not found on this phone. Choose the power of the clip-on macro lens instead.'); }
-  if (main && stream.getVideoTracks()[0].getSettings().deviceId !== main.deviceId) {
-    stream.getTracks().forEach(t => t.stop());
-    stream = await open({ deviceId: { exact: main.deviceId }, ...size });
+  const find = async () => (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && name.test(d.label.trim()));
+  // Opening takes a while, so the camera is opened once where it can be: straight by the id it had last time.
+  const key = 'eyenovaCamera:' + (lens === 'iphone' ? 'ultrawide' : 'main'), shut = s => s.getTracks().forEach(t => t.stop());
+  const known = ((await find().catch(() => null)) || {}).deviceId || localStorage.getItem(key);
+  let stream = null;
+  if (known) {
+    stream = await open({ deviceId: { exact: known }, ...size }).catch(() => null);      // an old id: found again below
+    if (stream && !name.test(stream.getVideoTracks()[0].label.trim())) { shut(stream); stream = null; }
+  }
+  let main = stream && { deviceId: known };
+  if (!stream) {
+    try { stream = await open({ facingMode: { exact: 'environment' }, ...size }); }
+    catch (e) {
+      if (e.name === 'NotAllowedError') throw new Error('The camera is blocked. Allow the camera for this page in the browser settings.');
+      if (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') throw new Error('No back camera was found. Use a phone and its back camera.');
+      throw new Error('The camera could not be opened.');
+    }
+    // iPhone: name the camera, because the multi-camera switches lenses by itself.
+    main = await find();
+    if (lens === 'iphone' && !main) { shut(stream); throw new Error('The iPhone macro camera was not found on this phone. Choose the power of the clip-on macro lens instead.'); }
+    if (main && stream.getVideoTracks()[0].getSettings().deviceId !== main.deviceId) {
+      shut(stream);
+      stream = await open({ deviceId: { exact: main.deviceId }, ...size });
+    }
   }
   // Check which camera really opened.
   const track = stream.getVideoTracks()[0], st = track.getSettings(), label = track.label || '';
   const front = st.facingMode === 'user' || /front|facetime|user/i.test(label);
   const back = st.facingMode === 'environment' || /back|rear|environment/i.test(label);
-  if (front || !back) { stream.getTracks().forEach(t => t.stop()); throw new Error(FRONT_CAMERA); }
+  if (front || !back) { shut(stream); throw new Error(FRONT_CAMERA); }
+  if (main) localStorage.setItem(key, main.deviceId);
   return { stream, label: label || 'back camera' };
 }
 

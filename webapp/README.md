@@ -12,6 +12,9 @@ on a laptop one page. Added to its photo part:
   frame of each close-up is still saved for the specialist.
 - **Macro lens**: the power of the clip-on lens, or **iPhone macro lens**, which opens the phone's own Ultra Wide
   camera instead of the main one (no clip-on lens; iPhones with macro only). Changing it clears the photos taken with the old one.
+- **Camera start** (saloni, 31 Dec): the picture shows at once; the eye finder may still be loading behind it, and
+  the search starts when it is ready. The camera is opened once, by the id remembered per lens kind (main 1x or
+  Ultra Wide, `openBackCamera` in `step2/check.js`); the first time on a phone, or with a stale id, it is found by name.
 - **Guided camera** (`eyeCamera` in the page): hold the phone still for two seconds inside the circle. The page
   measures the sharpness of the eye in every look (`eyeFocus` in `step2/check.js`, same measure as the "In focus"
   rule) and keeps only the sharpest picture; while nothing is sharp enough it waits up to six seconds, because a

@@ -3208,8 +3208,14 @@ async function eyeCamera(kind, side, opt) {
   $('btnEyeClose').onclick = cancel; $('btnEyeAnyway').onclick = () => { force = true; };
   $('btnEyeTorch').onclick = () => { torch = !torch; stream.getVideoTracks()[0].applyConstraints({ advanced:[{ torch }] }).catch(() => {}); $('btnEyeTorch').classList.toggle('on', torch); };
 
-  await start(); tick(); const watch = setInterval(() => { if (!S.sess || S.cur !== 'rintake') cancel(); }, 500);
-  const res = await done; live = false; clearTimeout(timer); clearInterval(watch); document.removeEventListener('keydown', key); stream.getTracks().forEach(t => t.stop()); if (lamp) lamp.release().catch(() => {}); if (document.fullscreenElement === box) document.exitFullscreen().catch(() => {}); box.remove(); return res;
+  await start(); const watch = setInterval(() => { if (!S.sess || S.cur !== 'rintake') cancel(); }, 500);
+  /* the picture is on the screen at once; the eye finder may still be loading behind it (saloni, 31 Dec) */
+  const shut = () => { live = false; clearTimeout(timer); clearInterval(watch); document.removeEventListener('keydown', key); stream.getTracks().forEach(t => t.stop()); if (lamp) lamp.release().catch(() => {}); if (document.fullscreenElement === box) document.exitFullscreen().catch(() => {}); box.remove(); };
+  say.textContent = 'Getting the eye finder ready…';
+  try { opt.cfg = await Promise.race([opt.ready, done]); } catch (e) { shut(); throw e; }
+  /* the first search is heavy: it starts after the picture has been drawn. Not at all when the screen was closed while loading */
+  if (opt.cfg) requestAnimationFrame(() => { timer = setTimeout(tick, 60); });
+  const res = await done; shut(); return res;
 }
 
 /* Reads a photo file into a canvas, at most max pixels long. */
@@ -3517,9 +3523,10 @@ function intakePhotos(phone, changed) {
     if (phone && !LIVE_CAMERA) { q('[data-app="' + k + '"]').click(); return; }
     busy = true;
     try {
-      msg(m, 'info', 'Getting ready… (the first time this downloads about 15 MB)');
-      const check = await step2(), cfg = await check.prepare(k), ant = k.startsWith('ant');
-      const got = await eyeCamera(ant ? 'ant' : 'eye', capital(EYES[k.slice(-1)]), { check, cfg, lens:lens(),
+      msg(m, 'info', 'Starting the camera…');
+      const check = await step2(), ready = check.prepare(k), ant = k.startsWith('ant');      // loads while the camera opens
+      ready.catch(() => {});      // reported by eyeCamera, or by the camera's own error
+      const got = await eyeCamera(ant ? 'ant' : 'eye', capital(EYES[k.slice(-1)]), { check, ready, lens:lens(),
         tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens(), ant) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
       if (!got) { m.innerHTML = before; return; }
       clear(k); msg(m, 'info', 'Checking the photo…'); await pause();
