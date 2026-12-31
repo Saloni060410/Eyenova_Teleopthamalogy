@@ -22,13 +22,15 @@ on a laptop one page. Added to its photo part:
   Back camera only (the front camera gives an error), no zoom.
   The model finds the cornea (the page's circle finder failed on close-ups), and the words ask to come closer until it has enough pixels. A blurred eye reads about
   15% too big, so the size is measured again in the sharpest picture before it is accepted.
-- **The check** (`step2/check.js`): the eye is found, a copy of the picture is enhanced around it (`step2/enhance.js`),
-  and every rule of `pipeline/rules_config.json` (`step2/anterior.js`, `step2/wholeeye.js`) runs on that copy
-  (saloni, 31 Dec; this page only, the Python check looks at the photo as taken). Sharpening raises the focus score,
-  so the page uses `min_sharpness_enhanced` (7.5) instead of `min_sharpness` (5). The eye detector of "Looks like a
-  real eye" still looks at the picture as taken. A photo that fails is to be taken again.
-- After a check, the card shows the photo **as taken** and **sharpened**, one under the other (tap to enlarge), so the
-  village doctor can compare them before keeping it (saloni, 31 Dec).
+- **The check** (`step2/check.js`), in this order (saloni, 31 Dec; this page only, the Python check looks at the photo
+  as taken): the eye is found, the photo is cropped to it (3.3 cornea widths across, 2.2 down), the crop is sharpened
+  around the cornea (`step2/enhance.js`), and every rule of `pipeline/rules_config.json` (`step2/anterior.js`) runs on
+  that crop. A cut-off cornea is one cut by the edge of the photo itself. With no eye found there is no crop.
+  Sharpening raises the focus score, so the page uses `min_sharpness_enhanced` (7.5) instead of `min_sharpness` (5).
+  The eye detector of "Looks like a real eye" looks at the whole photo as taken. The photo kept and sent is the crop,
+  unsharpened, at full size; the whole frame is saved beside it.
+- **Every picture is shown before deciding**, passed or failed: cropped, cropped and sharpened, the enhanced view,
+  the cornea close-up and the whole frame. On a failed photo the Use It button comes after them.
 - **Use It**: the village doctor can keep a photo that failed (also an optional photo refused for light or blur).
   The main doctor sees on the case which checks failed; the test record gets `used_anyway`. Still refused with no
   button: a file that is not a JPG or PNG, too large or small, and (camera app) an old, front-camera or zoomed photo.

@@ -3408,7 +3408,7 @@ function intakePhotosHTML(phone) {
   const card = (k, title, sub) => {
     const file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
     return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + '<label class="ri-link">or select from gallery' + file + '</label>' + '<div data-pr="' + k + '"></div></div>'
-      : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
+      : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' + '</div><div data-pv="' + k + '" style="margin-top:8px"></div><div data-pm="' + k + '"></div><div data-pr="' + k + '"></div></div>';
   };
   const cards = s => card('ant' + s, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
   const sides = '<button type="button" class="sh-btn" data-side="R">Right eye</button><button type="button" class="sh-btn ghost" data-side="L">Left eye</button>';
@@ -3455,65 +3455,99 @@ function intakePhotos(phone, changed) {
   const showRules = async (k, rows) => { const html = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; if (alive()) q('[data-pr="' + k + '"]').innerHTML = html; };
   const pause = () => new Promise(r => setTimeout(r, 30));      // lets the page show its message first
   const sizeOf = async f => { const b = await createImageBitmap(f, { imageOrientation:'from-image' }), s = { w:b.width, h:b.height }; b.close(); return s; };
+  /* one box of the full picture as a JPEG file; got.cut remembers where it was */
+  const cutBox = async (full, box, name, got) => {
+    const o = document.createElement('canvas'); o.width = box.w; o.height = box.h; got.cut = { x:box.x, y:box.y };
+    o.getContext('2d').drawImage(full, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    return new File([await new Promise((ok, no) => o.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
+  };
   const cutAround = async (full, c, ant, name, got) => {
     const w = Math.min(full.width, Math.round(c.major * (ant ? 2.6 : 4.5))), h = Math.min(full.height, Math.round(w * (ant ? 0.85 : 0.7))), o = document.createElement('canvas'); o.width = w; o.height = h;
     got.cut = { x:Math.max(0, Math.min(full.width - w, c.cx - w / 2)), y:Math.max(0, Math.min(full.height - h, c.cy - h / 2)) };
     o.getContext('2d').drawImage(full, got.cut.x, got.cut.y, w, h, 0, 0, w, h);
     return new File([await new Promise((ok, no) => o.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
   };
-  /* under the photo as taken: the same picture sharpened, so that the doctor can compare the two before keeping it
-     (saloni, 31 Dec). eye: the cornea, in the blob's pixels */
-  const showSharp = async (k, blob, eye) => {
+  /* two captioned pictures on the card, so that the doctor can compare them and decide to use the photo or take it again */
+  const beside = (img, src, first, second) => {
+    const two = img.cloneNode(), cap = t => { const d = document.createElement('div'); d.className = 'sh-mut ri-cap'; d.textContent = t; return d; };
+    img.style.maxHeight = two.style.maxHeight = '180px'; two.alt = second; two.src = src; zoomable(two);
+    img.alt = first; img.before(cap(first)); img.after(cap(second), two);
+  };
+  /* what the check looked at: the photo cropped to the eye, and that crop sharpened (saloni, 31 Dec) */
+  const showPair = (k, cropped, sharpened) => {
+    const img = pv(k).querySelector('img'); if (!img) return;
+    const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+    img.src = url(cropped); beside(img, url(sharpened), 'Cropped to the eye', 'Cropped and sharpened');
+  };
+  /* when no eye was found there is no crop: the photo as taken, and the same picture sharpened */
+  const showSharp = async (k, blob) => {
     const img = pv(k).querySelector('img'), mine = seq[k]; if (!img) return;
     try {
-      const size = await sizeOf(blob), c = await eyeCanvas(blob, 1200), g = c.getContext('2d'), f = c.width / size.w;
-      g.putImageData(await levelC(g.getImageData(0, 0, c.width, c.height), eye && { cx:eye.cx * f, cy:eye.cy * f, major:eye.major * f }), 0, 0);
-      if (!img.isConnected || mine !== seq[k]) return;
-      const sharp = img.cloneNode(), cap = t => { const d = document.createElement('div'); d.className = 'sh-mut ri-cap'; d.textContent = t; return d; };
-      img.style.maxHeight = sharp.style.maxHeight = '180px'; sharp.alt = 'Sharpened'; sharp.src = c.toDataURL('image/jpeg', 0.92); zoomable(sharp);
-      img.before(cap('As taken')); img.after(cap('Sharpened'), sharp);
+      const c = await eyeCanvas(blob, 1200), g = c.getContext('2d');
+      g.putImageData(await levelC(g.getImageData(0, 0, c.width, c.height)), 0, 0);
+      if (img.isConnected && mine === seq[k]) beside(img, c.toDataURL('image/jpeg', 0.92), 'As taken', 'Sharpened');
     } catch (e) {}
   };
-  /* a photo that is kept (it passed, or the doctor chose to use it): with the frame it came from and the sharpened views made beside it */
-  const accept = async (k, got, res) => {
-    const mine = seq[k], ant = k.startsWith('ant'), eyeName = EYES[k.slice(-1)]; let file = got.file, single = got.raw;
-    const { ruleName } = await step2();
-    /* the live finder never saw the eye: the pictures were cut at the circle, which may cut off part of the eye,
-       so the checked frame is cut around the cornea the model found instead */
-    if (got.full && !got.centred && res.eye) file = single = await cutAround(got.full, res.eye, ant, k, got);
-    preview(k, file); msg(pm(k), 'info', (res.passed ? 'Photo passed.' : 'Keeping this photo.') + ' Making the ' + (ant ? 'crops' : 'sharpened copy') + '…');
-    /* where the cornea is in the kept photo (the check saw the whole frame): the sharpening is strongest there */
-    const cut = got.cut || { x:0, y:0 }, eye = res.eye && { cx:res.eye.cx - cut.x, cy:res.eye.cy - cut.y, major:res.eye.major };
-    let views = [], failed = '';
+  /* every picture made from one photo, before it is kept or refused, so that all can be seen before the doctor decides (saloni, 31 Dec).
+     Gives the photo as it would be kept (not yet marked ok) and a note if the extra views failed. */
+  const prepared = async (k, got, res) => {
+    const ant = k.startsWith('ant'); let file = got.file, single = got.raw, own = null, views = [], failed = '';
+    /* the full frame; for a gallery photo, or one the camera already freed, it is read again from the saved copy */
+    const full = got.full || (got.whole ? (own = await createImageBitmap(got.whole, { imageOrientation:'from-image' })) : null);
     try {
-      const whole = got.whole ? got.whole : got.full ? new File([await new Promise((ok, no) => got.full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' }) : null;
-      const made = await (await import('./step2/enhance.js')).makeViews({ kind:k, photo:ant ? whole : file, cornea:ant ? res.eye : eye });
-      if (ant) made.push({ label:'Whole frame, as taken', blob:whole });
-      views = await Promise.all(made.map(async v => ({ label:v.label, buf:await v.blob.arrayBuffer(), type:'image/jpeg' })));
-    } catch (e) { failed = ' The extra views could not be made: ' + (e.message || e); }
-    const size = await sizeOf(file), buf = await file.arrayBuffer(), raw = single ? { buf:await single.arrayBuffer(), type:single.type } : null;
-    if (mine !== seq[k] || !alive()) return;
-    const p = ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w:size.w, h:size.h, raw, how:got.how, check:{ passed:res.passed, results:res.results, rows:res.rows, used_anyway:!res.passed, failed:res.rows.filter(x => !x.ok).map(x => ruleName(x.name)) }, views, eye:eye && { cx:eye.cx / size.w, cy:eye.cy / size.w, major:eye.major / size.w } };
-    pv(k).insertAdjacentHTML('beforeend', '<div class="ri-two"><button type="button" class="sh-btn ghost' + (phone ? '' : ' sm') + '" data-see="' + k + '">See the enhanced view</button></div><div class="wz-thumbs">' + views.map(v => '<div class="wz-th wz-view"><img alt="' + esc(v.label) + '" src="' + urlOf(v) + '"><div>' + esc(v.label) + '</div></div>').join('') + '</div>');
-    pv(k).querySelectorAll('.wz-th img').forEach(zoomable);
-    q('[data-see="' + k + '"]').onclick = () => eyeViewer(p, EYE_FRAME[ant ? 'ant' : 'eye'].title + ' · ' + eyeName + ' eye');
-    showSharp(k, new Blob([p.buf], { type:p.type }), eyeIn(p, size.w));      // shown sharpened (level C), kept as it was taken
-    msg(pm(k), failed ? 'err' : res.passed ? 'ok' : 'info', (res.passed ? '✓ Good photo. ' : '✓ Used as you chose. The specialist will see which checks failed. ') + capital(eyeName) + ' eye, ' + size.w + ' × ' + size.h + '.' + esc(failed)); camText(k, true); await showRules(k, res.rows); update(); logInfo();
+      /* the photo kept is the crop that was checked, at full size; without one, the live finder never saw the eye and
+         the pictures were cut at the circle, so the checked frame is cut around the cornea the model found instead */
+      if (full && res.crop) file = single = await cutBox(full, res.crop, k, got);
+      else if (full && !got.centred && res.eye) file = single = await cutAround(full, res.eye, ant, k, got);
+      /* where the cornea is in the kept photo (the check saw the whole frame): the sharpening is strongest there */
+      const cut = got.cut || { x:0, y:0 }, eye = res.eye && { cx:res.eye.cx - cut.x, cy:res.eye.cy - cut.y, major:res.eye.major };
+      try {
+        const whole = got.whole ? got.whole : full ? new File([await new Promise((ok, no) => full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' }) : null;
+        const made = await (await import('./step2/enhance.js')).makeViews({ kind:k, photo:ant ? whole : file, cornea:ant ? res.eye : eye });
+        if (ant) made.push({ label:'Whole frame, as taken', blob:whole });
+        views = await Promise.all(made.map(async v => ({ label:v.label, buf:await v.blob.arrayBuffer(), type:'image/jpeg' })));
+      } catch (e) { failed = ' The extra views could not be made: ' + (e.message || e); }
+      const size = await sizeOf(file), buf = await file.arrayBuffer(), raw = single ? { buf:await single.arrayBuffer(), type:single.type } : null;
+      return { failed, photo:{ buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w:size.w, h:size.h, raw, how:got.how, views, eye:eye && { cx:eye.cx / size.w, cy:eye.cy / size.w, major:eye.major / size.w } } };
+    } finally { if (own) own.close(); }
   };
-  /* a photo that failed: the doctor is asked to take it again, or can use it all the same (saloni, 31 Dec). got: as for accept */
+  /* all of them on the card: cropped and sharpened, the enhanced view and the crops */
+  const showPictures = async (k, photo, res) => {
+    const ant = k.startsWith('ant'), blob = new Blob([photo.buf], { type:photo.type });
+    preview(k, blob);
+    const small = res.cropped ? photo.views.filter(v => !v.label.startsWith('Eye crop')) : photo.views;      // that one is the "Cropped and sharpened" picture above
+    pv(k).insertAdjacentHTML('beforeend', '<div class="ri-two"><button type="button" class="sh-btn ghost' + (phone ? '' : ' sm') + '" data-see="' + k + '">See the enhanced view</button></div><div class="wz-thumbs">' + small.map(v => '<div class="wz-th wz-view"><img alt="' + esc(v.label) + '" src="' + urlOf(v) + '"><div>' + esc(v.label) + '</div></div>').join('') + '</div>');
+    pv(k).querySelectorAll('.wz-th img').forEach(zoomable);
+    q('[data-see="' + k + '"]').onclick = () => eyeViewer(photo, EYE_FRAME[ant ? 'ant' : 'eye'].title + ' · ' + EYES[k.slice(-1)] + ' eye');
+    if (res.sharpened) showPair(k, blob, res.sharpened); else await showSharp(k, blob);      // kept as taken; the sharpened picture is for looking
+  };
+  /* a photo that is kept (it passed, or the doctor chose to use it): with the frame it came from and the sharpened views made beside it.
+     made: from prepared(), when the pictures were already shown */
+  const accept = async (k, got, res, made) => {
+    const mine = seq[k], eyeName = EYES[k.slice(-1)];
+    const { ruleName } = await step2();
+    if (!made) { preview(k, got.file); msg(pm(k), 'info', (res.passed ? 'Photo passed.' : 'Keeping this photo.') + ' Making the crops…'); made = await prepared(k, got, res); }
+    if (mine !== seq[k] || !alive()) return;
+    const p = ph[k] = { ...made.photo, ok:true, check:{ passed:res.passed, results:res.results, rows:res.rows, used_anyway:!res.passed, failed:res.rows.filter(x => !x.ok).map(x => ruleName(x.name)) } };
+    await showPictures(k, p, res);
+    msg(pm(k), made.failed ? 'err' : res.passed ? 'ok' : 'info', (res.passed ? '✓ Good photo. ' : '✓ Used as you chose. The specialist will see which checks failed. ') + capital(eyeName) + ' eye, ' + p.w + ' × ' + p.h + '.' + esc(made.failed)); camText(k, true); await showRules(k, res.rows); update(); logInfo();
+  };
+  /* a photo that failed: every picture is shown first, then the doctor takes it again or uses it all the same (saloni, 31 Dec). got: as for accept */
   const refused = async (k, r, got) => {
-    clear(k); failedShot[k] = { got, res:r }; preview(k, got.file); camText(k, true);
-    msg(pm(k), 'err', 'Retake this photo. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list).' : r.message) + '<div style="margin-top:8px">If the photo looks good to you, you can use it.</div><button type="button" class="sh-btn ghost' + (phone ? ' ri-wide' : ' sm') + '" data-use="' + k + '" style="margin-top:6px">Use It</button>');
-    const c = got.cut || { x:0, y:0 }; await showSharp(k, got.file, r.eye && { cx:r.eye.cx - c.x, cy:r.eye.cy - c.y, major:r.eye.major });
-    await showRules(k, r.rows); if (phone) pv(k).scrollIntoView({ behavior:'smooth', block:'start' }); logInfo();      // the two pictures, then Use It
+    clear(k); const mine = seq[k]; preview(k, got.file); msg(pm(k), 'info', 'Making the pictures…');
+    const made = await prepared(k, got, r);
+    if (mine !== seq[k] || !alive()) return;
+    failedShot[k] = { got, res:r, made }; camText(k, true);
+    await showPictures(k, made.photo, r);
+    msg(pm(k), 'err', 'Retake this photo. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list).' : r.message) + '<div style="margin-top:8px">If the pictures look good to you, you can use it.</div><button type="button" class="sh-btn ghost' + (phone ? ' ri-wide' : ' sm') + '" data-use="' + k + '" style="margin-top:6px">Use It</button>' + esc(made.failed));
+    await showRules(k, r.rows); if (phone) pv(k).scrollIntoView({ behavior:'smooth', block:'start' }); logInfo();      // the pictures, then Use It
   };
   const useAnyway = async k => {
-    const f = failedShot[k]; if (!f || busy) return; busy = true; let full = null;
+    const f = failedShot[k]; if (!f || busy) return; busy = true;
     try {
       clear(k); (await step2()).logUsedAnyway(k);
-      if (f.got.whole) full = await createImageBitmap(f.got.whole, { imageOrientation:'from-image' });
-      await accept(k, full ? { ...f.got, full } : f.got, f.res);
-    } catch (e) { msg(pm(k), 'err', 'The photo could not be kept: ' + esc(e.message || e)); } finally { if (full) full.close(); busy = false; }
+      await accept(k, f.got, f.res, f.made);
+    } catch (e) { msg(pm(k), 'err', 'The photo could not be kept: ' + esc(e.message || e)); } finally { busy = false; }
   };
   /* on the message box, so that the button still works after the camera was opened and closed again */
   qa('[data-pm]').forEach(m => m.onclick = e => { const b = e.target.closest('[data-use]'); if (b) useAnyway(b.dataset.use); });

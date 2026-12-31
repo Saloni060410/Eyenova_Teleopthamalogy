@@ -7,7 +7,7 @@
  * in the page (eyeSeek) must also see an eye there, which stops round objects from passing as eyes.
  */
 import { BASE, cv, loadOpenCV, loadConfig } from './libs.js';
-import { loadEyeFinder, checkAnterior, findEye, fitCornea, focusValue } from './anterior.js';
+import { loadEyeFinder, checkAnterior, findEye, fitCornea, focusValue, boxAround } from './anterior.js';
 import { checkWholeEye } from './wholeeye.js';
 import { levelC } from './enhance.js';
 
@@ -156,53 +156,72 @@ export async function cameraAppProblem(file) {
  * most this many pixels. The photo itself is not touched, and sizes in pixels are still those of the full photo. */
 const CHECK_PIXELS = 2e6;
 
+/* The close-up is cropped to the eye before it is checked (saloni, 31 Dec): this many cornea widths across and down,
+   which takes in the lids. */
+const EYE_CROP = { across: 3.3, down: 2.2 };
+
 /**
- * Checks one picture (canvas or ImageBitmap) with every rule and records the attempt. The picture is enhanced first
- * (saloni, 31 Dec): the eye is found, a copy is sharpened around it (enhance.js) and the rules run on that copy.
+ * Checks one picture (canvas or ImageBitmap) with every rule and records the attempt. In this order (saloni, 31 Dec):
+ * the eye is found, the close-up is cropped to it, the crop is sharpened around the cornea (enhance.js) and the rules
+ * run on that. The result then has crop (in the photo's pixels) and the pictures cropped and sharpened (JPEG Blobs).
  * realEye(picture, cornea): how strongly the Haar detector sees an eye on the cornea the model found.
  * eyeSpots(picture): where the Haar detector sees eyes, a second opinion for the model (see findEye).
  */
 export async function checkPicture(kind, picture, lens, { camera = '', trigger = 'live', realEye, eyeSpots, release = false } = {}) {
   const cfg = await prepare(kind);
-  const W = picture.width, H = picture.height, s = Math.min(1, Math.sqrt(CHECK_PIXELS / (W * H)));
-  const copy = (from, cw, ch) => {
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, cw, ch);
+  const W = picture.width, H = picture.height;
+  /* a part of a picture as a new canvas of at most CHECK_PIXELS */
+  const copy = (from, box = { x: 0, y: 0, w: from.width, h: from.height }) => {
+    const s = Math.min(1, Math.sqrt(CHECK_PIXELS / (box.w * box.h))), c = document.createElement('canvas'); c.width = Math.round(box.w * s); c.height = Math.round(box.h * s);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(from, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height);
     return c;
   };
-  const source = copy(picture, Math.round(W * s), Math.round(H * s));      // a copy: the photo itself is not enhanced
-  if (s < 1 && release) picture.close();      // the full-size copy in memory is not needed while checking
-  const w = source.width, h = source.height, k = w / W;
-  const spots = eyeSpots && eyeSpots(source), seen = await locate(source, w, h, null, eyeSpots);
-  let asTaken = null;      // the eye detector looks at the picture as it was taken
+  const jpeg = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The picture could not be saved.')), 'image/jpeg', 0.92));
+  const source = copy(picture), k0 = source.width / W;      // the whole photo, as taken; the photo itself is not enhanced
+  const spots = eyeSpots && eyeSpots(source), seen = await locate(source, source.width, source.height, null, eyeSpots);
+  let box = { x: 0, y: 0, w: W, h: H }, part = source, hint = seen;
+  if (seen && isAnt(kind)) {      // the crop is taken from the photo's own pixels
+    const cx = seen.cx / k0, cy = seen.cy / k0, d = seen.major / k0;
+    box = boxAround(cx, cy, EYE_CROP.across * d, EYE_CROP.down * d, W, H);
+    part = copy(picture, box);
+    const s = part.width / box.w;
+    hint = { cx: (cx - box.x) * s, cy: (cy - box.y) * s, major: d * s };
+  }
+  const cropped = part !== source;
+  if (release && Math.min(W, H) > 0 && W * H > CHECK_PIXELS) picture.close();      // the full-size copy in memory is not needed while checking
+  const w = part.width, h = part.height, k = w / box.w;
+  let asTaken = source, pictures = null;      // the eye detector looks at the whole picture as it was taken
   if (seen) {
-    asTaken = copy(source, w, h);
-    const x = source.getContext('2d'), image = x.getImageData(0, 0, w, h);
-    x.putImageData(await levelC(image, seen), 0, 0);
+    if (!cropped) asTaken = copy(source);
+    if (cropped) pictures = { cropped: await jpeg(part) };
+    const x = part.getContext('2d', { willReadFrequently: true }), image = x.getImageData(0, 0, w, h);
+    x.putImageData(await levelC(image, hint), 0, 0);
+    if (cropped) pictures.sharpened = await jpeg(part);
   }
   // Sharpening raises the focus score, so an enhanced picture has its own limit (rules_config.json).
   const limit = f => seen ? { ...f, min_sharpness: f.min_sharpness_enhanced } : f;
   const used = { ...cfg, photo_scale: k, focus: limit(cfg.focus), whole_eye: { ...cfg.whole_eye, focus: limit(cfg.whole_eye.focus) } };
-  const { canvas, result } = await check(kind, source, w, h, used, lens, true, seen, spots);
+  const { canvas, result } = await check(kind, part, w, h, used, lens, true, hint, cropped ? null : spots);
   canvas.width = 0;
   result.enhanced = !!seen;
-  result.eye = corneaOf(result);
+  /* back to the full photo's pixels */
+  const e = corneaOf(result);
+  result.eye = e && { ...e, cx: box.x + e.cx / k, cy: box.y + e.cy / k, major: e.major / k, minor: e.minor / k };
+  result.w = W; result.h = H;
+  if (cropped) Object.assign(result, pictures, { crop: box });
+  const far = result.rows.find(x => x.name === 'distance');      // how much of the whole photo the cornea fills, not of the crop
+  if (far && result.eye) { far.value = result.results.distance = Math.round(1000 * result.eye.major / Math.max(W, H)) / 1000; }
   const found = result.rows.find(x => x.name === 'eye_found');
   if (realEye && result.eye && found && found.ok) {
     const { min_haar_hits: need, min_confidence: sure } = cfg.real_eye, conf = result.results.eye_found.confidence;
-    const hits = realEye(asTaken || source, result.eye), ok = hits >= need && conf >= sure;
+    const c = result.eye, hits = realEye(asTaken, { ...c, cx: c.cx * k0, cy: c.cy * k0, major: c.major * k0, minor: c.minor * k0 }), ok = hits >= need && conf >= sure;
     // A blurred eye also makes the model unsure: then the blur is the thing to fix.
     const blurred = result.problems.some(([name]) => name === 'focus'), why = hits >= need && blurred ? cfg.messages.blurred_eye : cfg.messages.real_eye;
     result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: [hits, conf], limit: '≥ ' + need + ', ≥ ' + sure, ok, msg: ok ? '' : why });
     result.results.real_eye = hits;
     if (!ok) { result.problems.unshift(['real_eye', why]); result.passed = false; result.message = why; }
   }
-  source.width = 0; if (asTaken) asTaken.width = 0;
-  if (s < 1) {      // back to the full photo's pixels
-    result.w = W; result.h = H;
-    const e = result.eye;
-    if (e) result.eye = { ...e, cx: e.cx / k, cy: e.cy / k, major: e.major / k, minor: e.minor / k };
-  }
+  source.width = 0; part.width = 0; asTaken.width = 0;
   logAttempt(kind, lens, camera, trigger, result);
   return result;
 }
