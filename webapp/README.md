@@ -49,8 +49,8 @@ on a laptop one page. Added to its photo part:
 - **Optional photos** per eye, basic photo check only.
 - A CSV record of every attempt ("Download test record" under the photos).
 - **Computer suggestion** on each close-up: sir's model `ai/eye-check-1.onnx` (ConvNeXt-Tiny, 34 MB, copied from
-  https://eyenovahospital.netlify.app/ on 31 Dec 2026). The remote doctor gets a button; the main doctor sees it
-  on the case. Training data, licence and accuracy are not recorded: ask sir.
+  https://eyenovahospital.netlify.app/ on 31 Dec 2026). Only the main doctor sees it, on the case; the remote
+  doctor's screen has no suggestion. Training data, licence and accuracy are not recorded: ask sir.
 - The `speech/` folder (voice typing) the original page loads is not in this repo, so voice typing is off here.
 
 ## Build
