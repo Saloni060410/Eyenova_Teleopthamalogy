@@ -1,0 +1,67 @@
+{
+  "_note": "Starting values. All of them are first guesses, to tune on real phone + macro lens photos and to be reviewed by an ophthalmologist. Framing, focus and brightness limits were eased after good phone photos were refused.",
+
+  "lenses": {
+    "_note": "Distance never fails a photo. cornea_width_frac is only the usual range, shown beside the measured value. Working distance = 100 / power cm. The cornea's size in the photo grows in step with the lens power (about 0.875% of the long side per dioptre at the centre), so each range is about 0.70 to 1.37 times that centre.",
+    "10": {"distance_cm": 10.0, "cornea_width_frac": [0.06, 0.12]},
+    "20": {"distance_cm": 5.0, "cornea_width_frac": [0.12, 0.24]},
+    "25": {"distance_cm": 4.0, "cornea_width_frac": [0.16, 0.31]},
+    "30": {"distance_cm": 3.3, "cornea_width_frac": [0.18, 0.36]},
+    "40": {"distance_cm": 2.5, "cornea_width_frac": [0.24, 0.48]},
+    "50": {"distance_cm": 2.0, "cornea_width_frac": [0.31, 0.60]},
+    "_iphone": "iphone = the phone's own macro (Ultra Wide camera, no clip-on lens). An 11.7 mm cornea at 2.5 cm fills about 0.176 of the long side (13 mm equivalent lens); the range is 0.70 to 1.37 times that. Calculated, not yet checked on a phone. For a 4032 px picture about 3 cm gives the anterior 500 px, about 5 cm the eye photo's 300 px.",
+    "iphone": {"distance_cm": 3.0, "cornea_width_frac": [0.12, 0.24]}
+  },
+
+  "eye_found": {"_note": "A small (far) eye still counts as found; the live camera says 'move closer'.", "min_cornea_area_frac": 0.001, "min_confidence": 0.80},
+  "real_eye": {"_note": "Web app only: both must hold on the cornea the model found: OpenCV Haar detector hits, and the model's own confidence. 0.96 because a laptop keyboard passed at 0.91; sharp eye photos score 0.96 to 0.99, keyboard views up to 0.963.", "min_haar_hits": 3, "min_confidence": 0.96},
+  "min_cornea_px": 500,
+  "max_cornea_cut": 0.10,
+  "centre_box": [0.20, 0.80],
+  "min_roundness": 0.70,
+  "min_visible_cornea": 0.75,
+  "focus": {"_note": "Score: fine detail / (coarse detail + floor) at a cornea of 256 px, after calming the grain. A Laplacian variance score counted grain as sharpness. On phone test photos sharp ones scored 7 to 15, blurred ones 2 to 3. Light spots are left out, because the round spot in a blurred eye has a sharp edge. 4.5 let about half of slightly blurred grainy pictures through, 5 about a quarter. The web app checks an enhanced (sharpened) copy, which raises the score, so it uses min_sharpness_enhanced; 7.5 refuses blurred slit-lamp pictures (50, blurred on the computer) about as often as 5 did before sharpening.", "min_sharpness": 5.0, "min_sharpness_enhanced": 7.5, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
+  "brightness_range": [70, 190],
+  "washed_out": {"level": 240, "max_frac": 0.20},
+  "shadow": {"_note": "Dark brown irises were refused as shadow, so the darker quarter of the white must be dark too (below min_white).", "level": 30, "max_frac": 0.20, "min_white": 60},
+  "glare": {"level": 250, "max_saturation": 40, "max_frac": 0.05},
+  "colour": {"_note": "Measured on the least red part of the white; more red than yellow always passes, because red eyes were refused as coloured light.", "max_abs_b": 15},
+
+  "whole_eye": {
+    "_note": "Eye photo (whole eye with eyelids). The web app currently asks only for the anterior close-up. Values here replace the anterior ones above; first guesses, to tune on real photos.",
+    "cornea_width_frac": [0.07, 0.40],
+    "min_edge_margin": 0.01,
+    "min_cornea_px": 300,
+    "min_roundness": 0.55,
+    "gaze_centre": [0.22, 0.78],
+    "min_visible_cornea": 0.65,
+    "focus": {"_note": "Same score and limit as the anterior one.", "min_sharpness": 5.0, "min_sharpness_enhanced": 7.5, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
+    "shadow": {"level": 30, "max_frac": 0.50, "min_white": 60},
+    "messages": {
+      "eye_found": "Eye not found. Point the camera at one eye, with its eyelids.",
+      "cut_off": "Part of the eye is cut off. Move back or centre the eye.",
+      "low_resolution": "Eye too small in the photo. Move closer.",
+      "not_straight": "Ask the patient to look straight at the camera.",
+      "eyelid": "Eyelid is covering the eye. Ask the patient to open wider."
+    }
+  },
+
+  "messages": {
+    "eye_found": "No eye found. Point the camera at the eye.",
+    "blurred_eye": "Too blurry to be sure it is an eye. Hold still until the picture is sharp.",
+    "real_eye": "This does not look like an eye. Point the camera at the patient's eye.",
+    "low_resolution": "Eye too small in the photo. Move closer.",
+    "cut_off": "Part of the cornea is cut off. Move back a little.",
+    "move_left": "Move the phone a little left.",
+    "move_right": "Move the phone a little right.",
+    "move_up": "Move the phone a little up.",
+    "move_down": "Move the phone a little down.",
+    "not_straight": "Ask the patient to look straight at the lens.",
+    "eyelid": "Eyelid is covering the eye. Ask the patient to open wider.",
+    "focus": "Blurry. Move slowly a little closer or back until it is sharp, then hold still.",
+    "too_dark": "Too dark. Move to better light.",
+    "too_bright": "Too bright. Move the light further away.",
+    "glare": "Glare on the eye. Move the light to the side.",
+    "colour": "Colours look wrong. Avoid coloured light."
+  }
+}

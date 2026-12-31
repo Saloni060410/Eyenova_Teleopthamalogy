@@ -1,0 +1,8 @@
+node_modules/
+dist/
+__pycache__/
+.env
+.env.*
+.DS_Store
+# datasets are kept outside this repository (check each one's licence first)
+datasets/

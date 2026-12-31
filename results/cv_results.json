@@ -1,0 +1,142 @@
+{
+ "overall": {
+  "folds": 5,
+  "dice": {
+   "conjunctiva": 0.9890886426762343,
+   "cornea": 0.967133411376347,
+   "pupil": 0.9523258454322437
+  },
+  "centre_err_median": 0.01185023160213582,
+  "centre_err_p90": 0.08054012370759386,
+  "width_err_median": 0.01630171487135663,
+  "width_err_p90": 0.08322308695861544,
+  "cornea_missed": 4,
+  "photos": 2573
+ },
+ "folds": [
+  {
+   "photos": 515,
+   "dice": {
+    "conjunctiva": 0.9889148534949529,
+    "cornea": 0.971225419560825,
+    "pupil": 0.9549831384324305
+   },
+   "cornea_missed": 0,
+   "centre_err_median": 0.012097915532730909,
+   "centre_err_p90": 0.07238041395290792,
+   "width_err_median": 0.014434544343941192,
+   "width_err_p90": 0.06805705072790948,
+   "centre_err_over_10pct": 31,
+   "width_err_over_10pct": 33,
+   "fold": 0,
+   "reject_check": {
+    "photos": 44,
+    "cornea_found_in": 3,
+    "names": [
+     "894",
+     "960",
+     "961"
+    ]
+   }
+  },
+  {
+   "photos": 515,
+   "dice": {
+    "conjunctiva": 0.9889877132744607,
+    "cornea": 0.9655512661208492,
+    "pupil": 0.9518624033405209
+   },
+   "cornea_missed": 2,
+   "centre_err_median": 0.012322263085214771,
+   "centre_err_p90": 0.06949758179871747,
+   "width_err_median": 0.01681545149526819,
+   "width_err_p90": 0.07835927708364754,
+   "centre_err_over_10pct": 35,
+   "width_err_over_10pct": 37,
+   "fold": 1,
+   "reject_check": {
+    "photos": 44,
+    "cornea_found_in": 1,
+    "names": [
+     "894"
+    ]
+   }
+  },
+  {
+   "photos": 515,
+   "dice": {
+    "conjunctiva": 0.9886766963009751,
+    "cornea": 0.9633384463432816,
+    "pupil": 0.9467612855605309
+   },
+   "cornea_missed": 0,
+   "centre_err_median": 0.011986303274904086,
+   "centre_err_p90": 0.09984124986957435,
+   "width_err_median": 0.018013948385535803,
+   "width_err_p90": 0.10329271411041231,
+   "centre_err_over_10pct": 51,
+   "width_err_over_10pct": 55,
+   "fold": 2,
+   "reject_check": {
+    "photos": 44,
+    "cornea_found_in": 3,
+    "names": [
+     "894",
+     "960",
+     "961"
+    ]
+   }
+  },
+  {
+   "photos": 514,
+   "dice": {
+    "conjunctiva": 0.9893457185454215,
+    "cornea": 0.9698379673900317,
+    "pupil": 0.9545482031978502
+   },
+   "cornea_missed": 0,
+   "centre_err_median": 0.010944332267265959,
+   "centre_err_p90": 0.08390493409491372,
+   "width_err_median": 0.01576795889033318,
+   "width_err_p90": 0.08813290941009883,
+   "centre_err_over_10pct": 46,
+   "width_err_over_10pct": 44,
+   "fold": 3,
+   "reject_check": {
+    "photos": 44,
+    "cornea_found_in": 4,
+    "names": [
+     "894",
+     "960",
+     "961",
+     "2057"
+    ]
+   }
+  },
+  {
+   "photos": 514,
+   "dice": {
+    "conjunctiva": 0.989518231765361,
+    "cornea": 0.9657139574667476,
+    "pupil": 0.9534741966298865
+   },
+   "cornea_missed": 2,
+   "centre_err_median": 0.011900343850563367,
+   "centre_err_p90": 0.0770764388218559,
+   "width_err_median": 0.016476671241704786,
+   "width_err_p90": 0.07827348346100912,
+   "centre_err_over_10pct": 39,
+   "width_err_over_10pct": 41,
+   "fold": 4,
+   "reject_check": {
+    "photos": 44,
+    "cornea_found_in": 3,
+    "names": [
+     "894",
+     "960",
+     "961"
+    ]
+   }
+  }
+ ]
+}
