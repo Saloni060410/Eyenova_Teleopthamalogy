@@ -3685,14 +3685,19 @@ async function tmcase() {
   const TA = 'width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px', shots = [['Left eye', c.photoEyeL], ['Left anterior', c.photoAntL], ['Right eye', c.photoEyeR], ['Right anterior', c.photoAntR], ['Eye', c.photoEye], ['Anterior segment', c.photoAnt]].filter(x => x[1]);
   const crops = shots.flatMap(([t, ph]) => (ph.views || []).map(v => [t + ' · ' + v.label, v])), opts = (c.extras || []).map(x => [x.label + ' · ' + (x.eye === 'L' ? 'left' : 'right') + ' eye', x.photo]);
   const small = list => '<div class="wz-thumbs">' + list.map(([t, ph]) => '<div class="wz-th wz-view"><img alt="' + esc(t) + '" data-more="1" src="' + imgUrl(ph) + '"><div>' + esc(t) + '</div></div>').join('') + '</div>';
+  const imps = window.__dx.rank(c.chief, c.systemic, c.ocular).slice(0, 8);
   frame('Case ' + esc(c.no), '<div class="sh-card"><div class="sh-row"><h2 style="margin:0">' + esc(p ? patName(p) : c.pid) + '</h2>' + pill(c.status) + '</div><div class="sh-mut" style="margin-top:4px">' + (p ? [p.age ? 'Age ' + esc(p.age) : '', esc(p.sex || ''), esc(p.village), 'Mobile ' + esc(p.mobile)].filter(Boolean).join(' · ') + ' · ' : '') + 'Patient ID ' + esc(c.pid) + ' · sent by ' + esc(c.remoteName) + ' on ' + fmtDT(c.ts) + '</div></div>' +
     '<div class="sh-card">' + txt('Chief complaints', c.chief) + txt('Systemic illness History', c.systemic) + txt('Ocular surgical history', c.ocular) + '</div>' +
     '<div class="sh-card"><h2>Photos</h2>' + (c.lens ? '<div class="sh-mut" style="margin-bottom:8px">Macro lens ' + esc(c.lens) + '</div>' : '') + '<div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + shots.map(([t, ph], i) => '<div><div class="sh-mut"><b>' + t + (c.side ? ' · ' + esc(c.side) + ' eye' : '') + '</b> ' + esc(eyeHow(ph.how || (t.includes('nterior') ? c.howAnt : c.howEye))) + '</div><img alt="' + t + '" data-big="' + i + '" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"><div style="margin-top:6px"><button class="sh-btn sm" data-open="' + i + '">Open: original and enhanced</button></div></div>').join('') + '</div>' + (opts.length ? '<div style="margin-top:12px"><b>Optional photos</b>' + small(opts) + '</div>' : '') + (crops.length ? '<div style="margin-top:12px"><b>Crops and enhanced close-ups</b>' + small(crops) + '</div>' : '') + '</div>' +
-    '<div id="pnlTmChecks"></div><div id="pnlTmActions"></div>');
+    '<div class="sh-card" id="pnlTmPossible"><h2>Possible diagnosis</h2><div class="sh-mut" style="margin-bottom:6px">Suggestions only. The final diagnosis is the doctor\'s.</div>' +
+      '<b>From the complaints and history</b> <span class="sh-mut">(Diagnosis Excel)</span>' + (imps.length ? '<table class="sh-t">' + imps.map((n, i) => '<tr><td style="width:30px"><b>' + (i + 1) + '</b></td><td>' + esc(n) + '</td></tr>').join('') + '</table>' : '<div class="sh-mut">No suggestion from the complaints entered.</div>') +
+      '<div style="margin-top:12px"><b>From the close-up photos</b> <span class="sh-mut">(computer suggestion)</span></div><div id="pnlTmChecks"></div></div>' +
+    '<div id="pnlTmActions"></div>');
   shell().querySelectorAll('[data-more]').forEach(im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; });
   /* the computer suggestion on each close-up, only where its files (folder "ai") are on the website */
-  const host = $('pnlTmChecks');
-  fetch(CHECK_DIR + CHECK_MODEL, { method:'HEAD' }).then(async r => { if (!r.ok) return; for (const [t, ph] of shots.filter(x => x[0].includes('nterior') && x[1].buf)) { if (!host.isConnected) return; host.insertAdjacentHTML('beforeend', '<div class="sh-card"><h2>Photo check · ' + t + ' · computer suggestion</h2><div></div></div>'); await checkShow(host.lastElementChild.lastElementChild, ph); } }).catch(() => {});
+  const host = $('pnlTmChecks'), close = shots.filter(x => x[0].includes('nterior') && x[1].buf), none = () => { host.innerHTML = '<div class="sh-mut">No photo suggestion is available for this case.</div>'; };
+  if (!close.length) none();
+  else fetch(CHECK_DIR + CHECK_MODEL, { method:'HEAD' }).then(async r => { if (!r.ok) return none(); for (const [t, ph] of close) { if (!host.isConnected) return; host.insertAdjacentHTML('beforeend', '<div style="margin-top:8px"><div class="sh-mut" style="margin-bottom:6px"><b>' + t + '</b></div><div></div></div>'); await checkShow(host.lastElementChild.lastElementChild, ph); } }).catch(none);
   shell().querySelectorAll('[data-big], [data-open]').forEach(b => b.onclick = () => { const i = +(b.dataset.big || b.dataset.open), q = shots[i]; if (q[1] && q[1].buf) eyeViewer(q[1], q[0] + (c.side ? ' · ' + c.side + ' eye' : '') + (p ? ' · ' + patName(p) : '')); else toast('This photo could not be loaded.'); });
   const act = $('pnlTmActions');
   if (decided) {
@@ -3703,7 +3708,7 @@ async function tmcase() {
       '<div class="sh-card"><h2>Tell the remote doctor</h2>' + (digits ? '<a class="sh-btn" target="_blank" rel="noopener" href="https://wa.me/' + (digits.length === 10 ? '91' + digits : digits) + '?text=' + encodeURIComponent(text) + '">Open WhatsApp with the message</a><div class="sh-mut" style="margin-top:6px">WhatsApp opens with the message ready to send from your account. The app cannot send it by itself.</div>' : '<div class="sh-msg info">' + esc(c.remoteName) + ' has not saved a mobile number yet. The remote doctor can add it on their dashboard.</div>') + '</div>';
     return;
   }
-  act.innerHTML = '<div class="sh-card"><h2>Your decision</h2><div class="sh-mut" style="margin-bottom:8px">Choose one. The case ends when you send.</div><div class="sh-row"><button class="sh-btn" id="btnTmFinalDiagnosis">Final diagnosis</button><button class="sh-btn ghost" id="btnTmPhysicalExam">Physical examination</button></div></div><div id="pnlTmBody"></div>';
+  act.innerHTML = '<div class="sh-card"><h2>Final diagnosis by doctor</h2><div class="sh-mut" style="margin-bottom:8px">Choose one. The case ends when you send.</div><div class="sh-row"><button class="sh-btn" id="btnTmFinalDiagnosis">Final diagnosis</button><button class="sh-btn ghost" id="btnTmPhysicalExam">Physical examination</button></div></div><div id="pnlTmBody"></div>';
   const body = $('pnlTmBody'), pick = which => { $('btnTmFinalDiagnosis').className = 'sh-btn' + (which === 'F' ? '' : ' ghost'); $('btnTmPhysicalExam').className = 'sh-btn' + (which === 'P' ? '' : ' ghost'); };
   $('btnTmPhysicalExam').onclick = () => {
     pick('P');
@@ -3712,11 +3717,11 @@ async function tmcase() {
   };
   $('btnTmFinalDiagnosis').onclick = () => {
     pick('F');
-    const imps = window.__dx.rank(c.chief, c.systemic, c.ocular).slice(0, 8);
-    body.innerHTML = '<div class="sh-card"><h2>Impressions</h2><div class="sh-mut" style="margin-bottom:6px">Ranked from the complaints and history with the Diagnosis Excel. The photos are not analysed yet. Choose the final diagnosis.</div>' +
-      (imps.length ? '<table class="sh-t">' + imps.map((n, i) => '<tr><td style="width:30px"><b>' + (i + 1) + '</b></td><td>' + esc(n) + '</td><td style="width:40px"><input type="checkbox" data-d="' + esc(n) + '"></td></tr>').join('') + '</table><div style="margin-top:10px"><button class="sh-btn" id="btnTmConfirmFinal">Final diagnosis</button> <span class="sh-mut">Tick one or more</span></div>' : '<span class="sh-mut">No suggestion from the complaints entered.</span>') + '</div><div id="pnlTmCompose"></div>';
-    if ($('btnTmConfirmFinal')) $('btnTmConfirmFinal').onclick = () => {
-      const names = [...body.querySelectorAll('[data-d]:checked')].map(x => x.dataset.d); if (!names.length) { toast('Tick one or more diagnoses.'); return; }
+    body.innerHTML = '<div class="sh-card"><h2>Choose the final diagnosis</h2>' +
+      (imps.length ? '<table class="sh-t">' + imps.map(n => '<tr><td>' + esc(n) + '</td><td style="width:40px"><input type="checkbox" data-d="' + esc(n) + '"></td></tr>').join('') + '</table>' : '') +
+      '<label class="f" style="margin-top:10px"><span>Other diagnosis (type it if it is not in the list)</span><input type="text" id="txtTmOtherDx"></label><div style="margin-top:10px"><button class="sh-btn" id="btnTmConfirmFinal">Confirm final diagnosis</button></div></div><div id="pnlTmCompose"></div>';
+    $('btnTmConfirmFinal').onclick = () => {
+      const other = $('txtTmOtherDx').value.trim(), names = [...body.querySelectorAll('[data-d]:checked')].map(x => x.dataset.d).concat(other ? [other] : []); if (!names.length) { toast('Tick or type a diagnosis.'); return; }
       const dx = names.join(' + '), ph = window.__dx.rxPhrases(names), box = $('pnlTmCompose');
       box.innerHTML = '<div class="sh-card"><h2>Final diagnosis: ' + esc(dx) + '</h2><div class="sh-grid2" style="grid-template-columns:1fr 1fr"><div><div style="font:700 14px Arial">Rx</div><textarea id="txtTmRx" rows="6" style="' + TA + '"></textarea><div class="rchips" data-t="rx">' + ph.rx.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '<span class="chip" data-nl="1">↵ new line</span></div></div>' +
         '<div><div style="font:700 14px Arial">Advice</div><textarea id="txtTmAdvice" rows="6" style="' + TA + '"></textarea><div class="rchips" data-t="adv">' + ph.adv.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div></div></div>' +
