@@ -1,6 +1,7 @@
 /* The backend: takes a Request for /api/..., returns a Response. */
 import { json, HttpError } from './http.js';
 import { authRoutes } from './auth.js';
+import { patientRoutes } from './patients.js';
 import { one } from './db.js';
 
 const health = async () => { await one('select count(*) from tele.users'); return json({ ok: true }); };
@@ -8,6 +9,7 @@ const health = async () => { await one('select count(*) from tele.users'); retur
 const routes = [
   ['GET', /^\/health$/, health],
   ...authRoutes,
+  ...patientRoutes,
 ];
 
 export async function handle(request) {
