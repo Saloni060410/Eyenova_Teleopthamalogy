@@ -3388,7 +3388,7 @@ function eyeSpots(picture) {
   return eyeSeek(g, t.width, t.height, 24, Math.min(t.width, t.height) * 0.95).filter(e => e.n >= 3).slice(0, 3).map(e => ({ x:e.x / k, y:e.y / k, w:e.w / k }));
 }
 const EYES = { R:'right', L:'left' };
-const PHOTO_KEYS = ['eyeR', 'antR', 'eyeL', 'antL'];
+const PHOTO_KEYS = ['antR', 'antL'];      // the close-up of each eye; the whole-eye photo was taken out (saloni, 31 Dec)
 const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Looking up', 'Looking down', 'Looking left', 'Looking right', 'Other'];
 /* saloni, 31 Dec: "Take photo" opens the live camera that guides and checks, on phones too. false opens the phone's own
    camera app on phones instead. */
@@ -3397,28 +3397,28 @@ const appInput = k => '<input type="file" accept="image/jpeg" capture="environme
 const cmOf = (v, ant) => v === 'iphone' ? (ant === undefined ? '3 to 5' : ant ? '3' : '5') : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
 const capital = s => s[0].toUpperCase() + s.slice(1);
 
-/* the lens choice, the eye buttons, the two photos of each eye and the extra views. phone: the four-step screen */
+/* the lens choice, the eye buttons, the anterior segment photo of each eye and the extra views. phone: the four-step screen */
 function intakePhotosHTML(phone) {
-  const card = (k, n, title, sub) => {
+  const card = (k, title, sub) => {
     const file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
-    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + '<label class="ri-link">or select from gallery' + file + '</label>' + '<div data-pr="' + k + '"></div></div>'
+    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + '<label class="ri-link">or select from gallery' + file + '</label>' + '<div data-pr="' + k + '"></div></div>'
       : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
   };
-  const cards = s => card('eye' + s, 1, 'Eye photo', 'The whole eye with both eyelids') + card('ant' + s, 2, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
+  const cards = s => card('ant' + s, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
   const sides = '<button type="button" class="sh-btn" data-side="R">Right eye</button><button type="button" class="sh-btn ghost" data-side="L">Left eye</button>';
   const lens = '<label class="ri-lens"><span>Macro lens</span><select id="ri-lens">' + ['10', '20', '25', '30', '40', '50', 'iphone'].map(v => '<option value="' + v + '"' + (lensNow() === v ? ' selected' : '') + '>' + (v === 'iphone' ? 'iPhone macro lens' : lensName(v) + ' · ' + cmOf(v) + ' cm') + '</option>').join('') + '</select></label>';
   const views = '<div class="sh-row"><label class="f">View<select id="op-t">' + OPT_VIEWS.map(o => '<option>' + o + '</option>').join('') + '</select></label><label class="f">Eye<select id="op-e"><option value="R">Right eye</option><option value="L">Left eye</option></select></label></div>' +
     '<div class="ri-two" style="margin-top:10px"><label class="sh-btn ghost sm ri-file">📷 Take photo<input type="file" accept="image/*" capture="environment" hidden id="op-cam"></label><label class="sh-btn ghost sm ri-file">From gallery<input type="file" accept="image/jpeg,image/png" hidden id="op-gal"></label></div><div id="op-m" style="margin-top:8px"></div><div id="op-list" class="wz-thumbs"></div>';
   const record = '<div class="ri-record"><button type="button" id="ri-log">Download test record</button><button type="button" id="ri-logx">Clear</button><span id="ri-logn"></span></div>';
   return (phone ? '<div class="ri-lab">Which eye? *</div><div class="ri-two">' + sides + '</div>' : '<div class="sh-row" style="align-items:center"><b>Which eye?</b> ' + sides + '</div>') +
-    '<div class="sh-mut" style="margin:6px 0 ' + (phone ? '10px' : '12px') + '">The patient’s own right or left. Photos of one eye are enough; add the other eye if it has a problem too.</div>' + lens +
+    '<div class="sh-mut" style="margin:6px 0 ' + (phone ? '10px' : '12px') + '">The patient’s own right or left. A photo of one eye is enough; add the other eye if it has a problem too.</div>' + lens +
     ['R', 'L'].map(s => '<div data-eye="' + s + '">' + (phone ? cards(s) : '<div class="sh-grid2" style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr))">' + cards(s) + '</div>') + '</div>').join('') +
     '<details class="ri-more" open><summary>Optional photos <span class="sh-mut" id="op-n">not required</span></summary>' + views + '</details>' + record;
 }
 
 /* wires what intakePhotosHTML made. changed() is called whenever a photo is kept or removed. */
 function intakePhotos(phone, changed) {
-  const ph = { eyeR:null, antR:null, eyeL:null, antL:null }, extras = [], urls = [], seq = {}, failedShot = {}; let busy = false, side = 'R';
+  const ph = { antR:null, antL:null }, extras = [], urls = [], seq = {}, failedShot = {}; let busy = false, side = 'R';
   /* late results (a check still running when the screen is left) must not land in the next patient's screen */
   const host = $('ri-lens'), alive = () => host.isConnected, q = s => (alive() && shell().querySelector(s)) || document.createElement('div'), qa = s => shell().querySelectorAll(s);
   const pm = k => q('[data-pm="' + k + '"]'), pv = k => q('[data-pv="' + k + '"]'), camBtn = k => q('[data-cam="' + k + '"]');
@@ -3427,7 +3427,7 @@ function intakePhotos(phone, changed) {
   const zoomable = im => im.onclick = () => { modal('<img alt="" src="' + im.src + '" style="max-width:100%"><div style="margin-top:10px"><button class="sh-btn ghost" id="mx">Close</button></div>'); $('mx').onclick = closeModal; };
   const camText = (k, again) => { camBtn(k).textContent = (phone ? '📷 ' : '') + (again ? 'Take again' : 'Take photo'); if (phone) camBtn(k).classList.toggle('ghost', again); };
   const marks = () => {
-    for (const s of ['R', 'L']) { const n = (ph['eye' + s] ? 1 : 0) + (ph['ant' + s] ? 1 : 0); q('[data-side="' + s + '"]').textContent = capital(EYES[s]) + ' eye' + (n === 2 ? ' ✓' : n ? ' (1 of 2)' : ''); }
+    for (const s of ['R', 'L']) q('[data-side="' + s + '"]').textContent = capital(EYES[s]) + ' eye' + (ph['ant' + s] ? ' ✓' : '');
   };
   const update = () => { if (!alive()) return; marks(); changed(); };
   const showSide = s => { side = s; for (const e of ['R', 'L']) { q('[data-eye="' + e + '"]').hidden = e !== s; q('[data-side="' + e + '"]').classList.toggle('ghost', e !== s); } };
@@ -3493,7 +3493,6 @@ function intakePhotos(phone, changed) {
     q('[data-see="' + k + '"]').onclick = () => eyeViewer(p, EYE_FRAME[ant ? 'ant' : 'eye'].title + ' · ' + eyeName + ' eye');
     showSharp(k, new Blob([p.buf], { type:p.type }), eyeIn(p, size.w));      // shown sharpened (level C), kept as it was taken
     msg(pm(k), failed ? 'err' : res.passed ? 'ok' : 'info', (res.passed ? '✓ Good photo. ' : '✓ Used as you chose. The specialist will see which checks failed. ') + capital(eyeName) + ' eye, ' + size.w + ' × ' + size.h + '.' + esc(failed)); camText(k, true); await showRules(k, res.rows); update(); logInfo();
-    if (!ant && !ph['ant' + k.slice(-1)]) setTimeout(() => { const c = camBtn('ant' + k.slice(-1)); if (c && !busy && c.offsetParent) c.parentNode.scrollIntoView({ behavior:'smooth', block:'center' }); }, 1600);      // time to look at the first photo, then on to the second
   };
   /* a photo that failed: the doctor is asked to take it again, or can use it all the same (saloni, 31 Dec). got: as for accept */
   const refused = async (k, r, got) => {
@@ -3589,20 +3588,15 @@ function intakePhotos(phone, changed) {
   ['op-cam', 'op-gal'].forEach(id => $(id).onchange = () => { const f = $(id).files[0]; $(id).value = ''; if (f) addExtra(f); });
   marks();
 
-  /* one eye is enough (saloni, 31 Dec): both photos of the right eye or of the left one. Otherwise what is missing
-     of the eye already started, or of the eye on the screen */
-  const missingKey = () => {
-    if (['R', 'L'].some(s => ph['eye' + s] && ph['ant' + s])) return '';
-    const s = ['R', 'L'].find(s => ph['eye' + s] || ph['ant' + s]) || side;
-    return (ph['eye' + s] ? 'ant' : 'eye') + s;
-  };
+  /* one eye is enough (saloni, 31 Dec). With neither taken, the one of the eye on the screen is missing */
+  const missingKey = () => ph.antR || ph.antL ? '' : 'ant' + side;
   return {
     ph, extras, urls,
     any:() => PHOTO_KEYS.some(k => ph[k]) || extras.length > 0,
-    missing:() => { const k = missingKey(); return k ? 'Take the ' + EYES[k.slice(-1)] + ' eye ' + (k.startsWith('eye') ? 'photo' : 'anterior segment photo') : ''; },
+    missing:() => { const k = missingKey(); return k ? 'Take the ' + EYES[k.slice(-1)] + ' eye anterior segment photo' : ''; },
     showMissing:() => { const k = missingKey(); if (k) showSide(k.slice(-1)); },
-    summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].filter(s => ph['eye' + s] || ph['ant' + s]).map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two">' + ['eye', 'ant'].map(t => ph[t + s] ? '<img alt="' + EYE_FRAME[t].title + '" src="' + urlOf(ph[t + s]) + '">' : '<span class="sh-mut">' + EYE_FRAME[t].title + ' not taken</span>').join('') + '</div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
-    data:() => ({ lens:lensName(lens()), photoEyeL:ph.eyeL, photoAntL:ph.antL, photoEyeR:ph.eyeR, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })) }),
+    summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].filter(s => ph['ant' + s]).map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two"><img alt="' + EYE_FRAME.ant.title + '" src="' + urlOf(ph['ant' + s]) + '"></div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
+    data:() => ({ lens:lensName(lens()), photoAntL:ph.antL, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })) }),
   };
 }
 /* remote doctor: patient intake. Only a phone (iPhone or Android phone) gets the four-step screen; laptop, Mac and tablet keep the full page. */

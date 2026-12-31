@@ -6,10 +6,10 @@ photo check in Patient Intake · Remote. It keeps that page's OpenCV Haar eye de
 Patient Intake · Remote keeps that page's own screens: on a phone 4 steps (Patient, Complaints, Photos, Send),
 on a laptop one page. Added to its photo part:
 
-- **One eye is enough** (saloni, 31 Dec): an eye photo and an anterior photo of the right or the left eye. The other
-  eye is optional. Next (phone) and Submit (laptop) stay blocked until one eye has both (passed, or kept with Use It):
-  - **Eye photo**: the whole eye with its eyelids. Guided camera or gallery (same check).
-  - **Anterior photo**: the macro-lens close-up. Guided camera or gallery (same check, saloni, 31 Dec).
+- **Anterior photo only, one eye is enough** (saloni, 31 Dec): the macro-lens close-up of the right or the left eye.
+  Guided camera or gallery (same check). The other eye is optional. Next (phone) and Submit (laptop) stay blocked
+  until one eye has its photo (passed, or kept with Use It). The whole-eye photo is no longer asked for; the whole
+  frame of each close-up is still saved for the specialist.
 - **Macro lens**: the power of the clip-on lens, or **iPhone macro lens**, which opens the phone's own Ultra Wide
   camera instead of the main one (no clip-on lens; iPhones with macro only). Changing it clears the photos taken with the old one.
 - **Guided camera** (`eyeCamera` in the page): hold the phone still for two seconds inside the circle. The page
@@ -17,8 +17,7 @@ on a laptop one page. Added to its photo part:
   rule) and keeps only the sharpest picture; while nothing is sharp enough it waits up to six seconds, because a
   phone's autofocus keeps readjusting. Pictures are no longer joined (that mixed in blurred ones and took about 10 s).
   Back camera only (the front camera gives an error), no zoom.
-  Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
-  finder failed on close-ups), and the words ask to come closer until it has enough pixels. A blurred eye reads about
+  The model finds the cornea (the page's circle finder failed on close-ups), and the words ask to come closer until it has enough pixels. A blurred eye reads about
   15% too big, so the size is measured again in the sharpest picture before it is accepted.
 - **The check** (`step2/check.js`): the eye is found, a copy of the picture is enhanced around it (`step2/enhance.js`),
   and every rule of `pipeline/rules_config.json` (`step2/anterior.js`, `step2/wholeeye.js`) runs on that copy
@@ -32,14 +31,14 @@ on a laptop one page. Added to its photo part:
   button: a file that is not a JPG or PNG, too large or small, and (camera app) an old, front-camera or zoomed photo.
 - **Distance** is measured and shown but never fails a photo (saloni, 30 Dec). A sharp eye with enough pixels is
   fine at any distance. The live camera says "Move a little closer" only until the eye has enough pixels.
-  Too close is caught by "Whole eye in the photo" (eye photo) and "Whole cornea in the photo" (anterior).
+  Too close is caught by "Whole cornea in the photo".
 - **Looks like a real eye** (rule `real_eye`, this page only, not in the Python check): the Haar detector must
   also see an eye where the model found the cornea (`realEye` in the page, at least `min_haar_hits` hits),
   and the model must be at least `min_confidence` sure. Added after a laptop keyboard passed on a real iPhone.
 - **Finding a small eye** (`findEye` in `step2/anterior.js`, `eyeSpots` in the page; not in the Python check):
   when the model's answer does not match where the Haar detector sees an eye, the model looks again there.
-- **Extra pictures** (`step2/enhance.js`), saved beside the photo. Anterior: eye crop, cornea close-up
-  (sharpened) and the whole frame. Eye photo: sharpened copy.
+- **Extra pictures** (`step2/enhance.js`), saved beside the photo: eye crop, cornea close-up
+  (sharpened) and the whole frame.
 - **Enhancement** (`levelC` in `step2/enhance.js`), the checked copy, saved copies, preview and enhanced view: level C
   plus a little local contrast on the lids, lashes, iris, cornea and eye (an oval 2.6 cornea radii to each side and
   1.8 up and down); the skin outside gets a lighter sharpening (saloni, 31 Dec). The cornea's place is kept with the photo (`eye`, as
