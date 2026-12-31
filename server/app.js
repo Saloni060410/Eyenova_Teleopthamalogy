@@ -2,6 +2,8 @@
 import { json, HttpError } from './http.js';
 import { authRoutes } from './auth.js';
 import { patientRoutes } from './patients.js';
+import { caseRoutes } from './cases.js';
+import { fileRoutes } from './files.js';
 import { one } from './db.js';
 
 const health = async () => { await one('select count(*) from tele.users'); return json({ ok: true }); };
@@ -10,6 +12,8 @@ const routes = [
   ['GET', /^\/health$/, health],
   ...authRoutes,
   ...patientRoutes,
+  ...caseRoutes,
+  ...fileRoutes,
 ];
 
 export async function handle(request) {
