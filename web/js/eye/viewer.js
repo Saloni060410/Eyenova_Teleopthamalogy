@@ -19,7 +19,7 @@ async function eyeViewer(photo, title) {
   const key = e => { if (e.key === 'Escape') close(); }, close = () => { document.removeEventListener('keydown', key); clearInterval(watch); box.remove(); }, watch = setInterval(() => { if (!S.sess) close(); }, 500); document.addEventListener('keydown', key);
   box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v)); $('btnEyeZoomIn').onclick = () => zoom(1.4); $('btnEyeZoomOut').onclick = () => zoom(1 / 1.4); $('btnEyeZoomReset').onclick = () => { k = 1; dx = dy = 0; place(); }; $('btnEyeViewerClose').onclick = close; await view('clear');
 }
-/* how a photo was taken, in words for the main doctor */
+/* how a photo was taken, in words for the ophthalmologist */
 const eyeHow = h => ({ app:'taken with the phone’s camera app', guided:'taken with the guide', manual:'taken without the guide check', gallery:'from the gallery, cut to the eye', cut:'cut from the eye photo', uncut:'from the gallery, no eye was recognised' }[h] || '');
 
 /* ---------- photo check: an open-source picture model looks at the anterior segment photo and names what it may show. It runs inside the browser; the photo is not sent anywhere. ---------- */

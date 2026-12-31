@@ -73,7 +73,7 @@ function eyeContrast(p, W, H, tiles, limit) {
   for (let y = 0; y < H; y++) { const fy = Math.max(0, Math.min(ty - 1, y / th - 0.5)), y0 = fy | 0, y1 = Math.min(ty - 1, y0 + 1), wy = fy - y0; for (let x = 0; x < W; x++) { const fx = Math.max(0, Math.min(tx - 1, x / tw - 0.5)), x0 = fx | 0, x1 = Math.min(tx - 1, x0 + 1), wx = fx - x0, k = Math.min(BN - 1, p[y * W + x] * BN | 0); o[y * W + x] = (maps[y0 * tx + x0][k] * (1 - wx) + maps[y0 * tx + x1][k] * wx) * (1 - wy) + (maps[y1 * tx + x0][k] * (1 - wx) + maps[y1 * tx + x1][k] * wx) * wy; } }
   return o;
 }
-/* The views the main doctor can choose. */
+/* The views the ophthalmologist can choose. */
 const EYE_VIEWS = [['clear', 'Clean & sharp', 'The photo, sharpened, the iris and cornea more than the rest. Nothing is smoothed or painted in. Compare with the original on the left.'], ['vessels', 'Blood vessels', 'Green light only, like the red-free filter of a slit lamp: vessels and growths on the white of the eye stand out.'], ['pupil', 'Pupil and lens', 'Dark parts are lifted evenly over the whole picture, to look at the pupil. Nothing is stretched locally, so a black pupil stays the darkest part.']];
 /* Makes one view. d: RGBA pixels, W x H, view: name from EYE_VIEWS. Returns new RGBA pixels. No view smooths the photo, paints anything in or fills reflections, because that could hide or invent a finding. */
 function eyeEnhance(d, W, H, view) {

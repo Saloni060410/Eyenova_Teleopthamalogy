@@ -1,4 +1,6 @@
 /* Quick check of any photo (type, size, light, blur); used for gallery and optional photos. */
+const MAGIC = { jpg:[0xFF, 0xD8, 0xFF], png:[0x89, 0x50, 0x4E, 0x47] }, MIME = { jpg:'image/jpeg', png:'image/png' };
+function sniff(buf) { const u = new Uint8Array(buf.slice(0, 8)); for (const k in MAGIC) if (MAGIC[k].every((b, i) => u[i] === b)) return k; return ''; }
 const PHOTO = { minSide:600, maxMB:15, lumMin:45, lumMax:225, sharpMin:10 };
 async function checkPhoto(file, what, min) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
