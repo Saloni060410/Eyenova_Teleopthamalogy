@@ -9,7 +9,7 @@ on a laptop one page. Added to its photo part:
 - **All four photos are required** (eye photo and anterior photo, both eyes, any order). Next (phone) and
   Submit (laptop) stay blocked until all four pass:
   - **Eye photo**: the whole eye with its eyelids. Guided camera or gallery (same check).
-  - **Anterior photo**: the macro-lens close-up. Guided camera only.
+  - **Anterior photo**: the macro-lens close-up. Guided camera or gallery (same check, saloni, 31 Dec).
 - **Macro lens**: the power of the clip-on lens, or **iPhone macro lens**, which opens the phone's own Ultra Wide
   camera instead of the main one (no clip-on lens; iPhones with macro only). Changing it clears the photos taken with the old one.
 - **Guided camera** (`eyeCamera` in the page): hold the phone still for two seconds inside the circle. The page
@@ -39,8 +39,8 @@ on a laptop one page. Added to its photo part:
 - **Extra pictures** (`step2/enhance.js`), saved beside the photo. Anterior: eye crop, cornea close-up
   (sharpened) and the whole frame. Eye photo: sharpened copy.
 - **Enhancement** (`levelC` in `step2/enhance.js`), the checked copy, saved copies, preview and enhanced view: level C
-  plus a little local contrast on the iris, cornea, eye and lashes (an oval 2.6 cornea radii to each side and 1.8 up
-  and down); the skin outside is left as taken (saloni, 31 Dec). The cornea's place is kept with the photo (`eye`, as
+  plus a little local contrast on the lids, lashes, iris, cornea and eye (an oval 2.6 cornea radii to each side and
+  1.8 up and down); the skin outside gets a lighter sharpening (saloni, 31 Dec). The cornea's place is kept with the photo (`eye`, as
   shares of its width); a photo without it gets level C everywhere.
 - **Phone's camera app**: off since 31 Dec (saloni: keep the live camera). `LIVE_CAMERA = false` in the page makes
   "Take photo" on a phone open it again. No live guidance then; the distance to hold is written under the button and

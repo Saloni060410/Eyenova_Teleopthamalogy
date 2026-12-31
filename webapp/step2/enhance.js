@@ -1,4 +1,4 @@
-/* Enhancement: level C sharpening of the iris, the cornea, the eye around them and the lashes (saloni, 31 Dec).
+/* Enhancement: level C sharpening, strongest on the lids, lashes, iris and cornea; lighter on the skin (saloni, 31 Dec).
  * The check runs on an enhanced copy (check.js), and the anterior crops and sharpened views are made the same way.
  * The photo itself is never changed. Crops keep the photo's own pixels (no resizing), and nothing is smoothed or
  * painted in: only the brightness channel is sharpened.
@@ -10,11 +10,11 @@ import { boxAround } from './anterior.js';
    so it grows with bigger photos to look the same. Differences under `floor` (grain) are left alone. */
 const C = { sigma: 1.5, amount: 1.8, floor: 2, forLongSide: 1600 };
 
-/* What is enhanced: an oval around the cornea that takes in the eye and its lashes, `across` cornea radii to each
+/* What is enhanced most: an oval around the cornea that takes in the eye, its lids and lashes, `across` cornea radii to each
    side and `down` radii up and down. Inside it: level C plus a little local contrast, which brings out the iris lines
    without adding grain (wide blur of 1/`wide` of the cornea width, never more than `most` grey levels, so the edge of
-   the iris gets no halo). It fades out up to `end` times the oval; the skin outside is left as taken. */
-const EYE = { across: 2.6, down: 1.8, end: 1.35, local: 0.8, wide: 40, most: 20 };
+   the iris gets no halo). It fades out up to `end` times the oval; the skin outside gets only `around`. */
+const EYE = { across: 2.6, down: 1.8, end: 1.35, around: 0.6, local: 0.8, wide: 40, most: 20 };
 
 /* Lightness minus its wide blur. Blurred on a smaller copy: the blur is wide, and a big photo would be slow. */
 function wideDetail(L, width, height, sigma) {
@@ -37,10 +37,10 @@ export function sharpen(image, sigma, eye) {
   const wide = eye ? wideDetail(L, image.width, image.height, eye.major / EYE.wide) : null;
   { const l = L.data32F, b = blur.data32F, d = lab.data, w = wide && wide.data32F, W = image.width, r = eye ? eye.major / 2 : 1;
     for (let i = 0; i < n; i++) {
-      let near = 0;      // 1 on the eye and lashes, 0 on the skin around them
+      let near = 0;      // 1 on the eye, lids and lashes, 0 on the skin around them
       if (eye) { const t = (EYE.end - Math.hypot((i % W - eye.cx) / (EYE.across * r), ((i / W | 0) - eye.cy) / (EYE.down * r))) / (EYE.end - 1); near = t >= 1 ? 1 : t <= 0 ? 0 : t * t * (3 - 2 * t); }
       const e = l[i] - b[i];
-      let add = e >= C.floor || e <= -C.floor ? (eye ? C.amount * near : C.amount) * e : 0;
+      let add = e >= C.floor || e <= -C.floor ? (eye ? EYE.around + (C.amount - EYE.around) * near : C.amount) * e : 0;
       if (near) add += EYE.local * near * Math.max(-EYE.most, Math.min(EYE.most, l[i] - w[i]));
       if (add) { const v = l[i] + add; d[i * 3] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
     } }

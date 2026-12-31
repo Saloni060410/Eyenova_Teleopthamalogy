@@ -3399,9 +3399,9 @@ const capital = s => s[0].toUpperCase() + s.slice(1);
 /* the lens choice, the eye buttons, the two photos of each eye and the extra views. phone: the four-step screen */
 function intakePhotosHTML(phone) {
   const card = (k, n, title, sub) => {
-    const gallery = k.startsWith('eye'), file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
-    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + (gallery ? '<label class="ri-link">or select from gallery' + file + '</label>' : '') + '<div data-pr="' + k + '"></div></div>'
-      : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + (gallery ? '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' : '') + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
+    const file = '<input type="file" accept="image/jpeg,image/png" hidden data-ph="' + k + '">';
+    return phone ? '<div class="ri-photo" data-box="' + k + '"><b>' + n + '. ' + title + ' *</b><div class="sh-mut">' + sub + '</div><div data-pv="' + k + '"></div><div data-pm="' + k + '"></div><button type="button" class="sh-btn ri-wide" data-cam="' + k + '">📷 Take photo</button>' + (LIVE_CAMERA ? '' : appInput(k) + '<div class="sh-mut" data-tip="' + k + '" style="margin-top:6px"></div>') + '<label class="ri-link">or select from gallery' + file + '</label>' + '<div data-pr="' + k + '"></div></div>'
+      : '<div data-box="' + k + '"><div class="sh-mut" style="margin-bottom:6px"><b>' + title + '</b></div><div class="sh-row" style="gap:6px"><button class="sh-btn ghost sm" data-cam="' + k + '">Take photo</button>' + '<label class="sh-btn ghost sm" style="margin:0">Select from gallery' + file + '</label>' + '</div><div data-pm="' + k + '" style="margin-top:8px"></div><div data-pv="' + k + '"></div><div data-pr="' + k + '"></div></div>';
   };
   const cards = s => card('eye' + s, 1, 'Eye photo', 'The whole eye with both eyelids') + card('ant' + s, 2, 'Anterior segment photo', 'Close-up with the macro lens: cornea, pupil, iris');
   const sides = '<button type="button" class="sh-btn" data-side="R">Right eye</button><button type="button" class="sh-btn ghost" data-side="L">Left eye</button>';
@@ -3544,16 +3544,21 @@ function intakePhotos(phone, changed) {
       await accept(k, { file:f, how:'app', full, whole:f }, res);
     } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { if (full) full.close(); busy = false; }
   });
-  /* gallery (eye photos only): checked as soon as it is chosen */
+  /* gallery (anterior too since 31 Dec, saloni): checked as soon as it is chosen */
   qa('[data-ph]').forEach(inp => inp.onchange = async () => {
     const k = inp.dataset.ph, f = inp.files[0]; inp.value = ''; if (!f || busy) return; busy = true; clear(k);
+    let full = null;
     try {
       preview(k, f); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 15 MB)');
       const basic = await checkPhoto(f, 'eye');   // file type, size, light, blur
       if (!basic.ok && !basic.soft) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(basic.msg)); return; }      // light and blur are judged after enhancing, by checkFile
       const res = await (await step2()).checkFile(k, f, lens(), { realEye, eyeSpots });
-      if (!res.passed) await refused(k, res, { file:f, how:'gallery' }); else await accept(k, { file:f, how:'gallery' }, res);
-    } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { busy = false; }
+      /* a close-up is kept as with the camera: cut around the cornea, with the whole photo beside it */
+      const ant = k.startsWith('ant'), got = { file:f, how:'gallery', whole:ant ? f : null };
+      if (!res.passed) { await refused(k, res, got); return; }
+      if (ant) full = await createImageBitmap(f, { imageOrientation:'from-image' });
+      await accept(k, { ...got, full }, res);
+    } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { if (full) full.close(); busy = false; }
   });
 
   const listExtras = () => {
