@@ -1,0 +1,25 @@
+/* Viewer for one photo: the original beside an enhanced view. */
+/* the untouched original of a photo, or the photo itself when there is only one */
+const eyeRaw = p => p.raw && p.raw.buf ? p.raw : p;
+/* the cornea of a kept photo in a copy of it `width` pixels wide; kept as shares of the photo's width */
+const eyeIn = (p, width) => p.eye && { cx:p.eye.cx * width, cy:p.eye.cy * width, major:p.eye.major * width };
+/* Viewer: the original photo on the left, an enhanced view on the right, moved and enlarged together (wheel, pinch or the buttons; drag to move). photo: { buf, type }, title: heading.
+   The enhanced views are made here from the original each time; they are never stored in its place. */
+async function eyeViewer(photo, title) {
+  const src = await eyeCanvas(new Blob([photo.buf], { type:photo.type }), 1400), W = src.width, H = src.height, px = src.getContext('2d').getImageData(0, 0, W, H), made = {}; let k = 1, dx = 0, dy = 0, cur = '';
+  const box = document.createElement('div'); const first = p => eyeCanvas(new Blob([eyeRaw(p).buf], { type:eyeRaw(p).type }), 1400), orig = await first(photo); box.id = 'pnlEyeViewer'; box.setAttribute('role', 'dialog'); box.innerHTML = '<div class="ev-top"><b>' + esc(title) + '</b><span class="ev-tabs">' + EYE_VIEWS.map(v => '<button type="button" data-v="' + v[0] + '">' + v[1] + '</button>').join('') + '</span><span><button type="button" id="btnEyeZoomOut" aria-label="Smaller">−</button><button type="button" id="btnEyeZoomIn" aria-label="Larger">+</button><button type="button" id="btnEyeZoomReset">Fit</button><button type="button" id="btnEyeViewerClose">✕ Close</button></span></div>' +
+    '<div class="ev-body"><figure><div class="ev-pane"></div><figcaption>' + (photo.raw ? 'Original, untouched' : 'Original') + '</figcaption></figure><figure><div class="ev-pane"></div><figcaption id="lblEyeView"></figcaption></figure></div><div class="ev-note"><span id="lblEyeViewNote"></span> <b>Enhanced for viewing only. Always confirm on the original and on the patient.</b></div>';
+  document.body.appendChild(box); const pane = box.querySelectorAll('.ev-pane'), out = document.createElement('canvas'); out.width = W; out.height = H; pane[0].appendChild(orig); pane[1].appendChild(out);
+  const place = () => { const lim = z => { const m = Math.max(0, (k - 1) / 2); return Math.max(-m, Math.min(m, z)); }; dx = lim(dx); dy = lim(dy); [orig, out].forEach(c => { c.style.transform = 'translate(' + dx * 100 + '%,' + dy * 100 + '%) scale(' + k + ')'; }); }, zoom = f => { const o = k; k = Math.max(1, Math.min(8, k * f)); dx *= k / o; dy *= k / o; place(); };
+  const view = async v => { cur = v; box.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const d = EYE_VIEWS.find(x => x[0] === v); $('lblEyeView').textContent = made[v] ? d[1] : d[1] + ' (working…)'; $('lblEyeViewNote').textContent = d[2]; if (!made[v]) { await new Promise(r => setTimeout(r, 30)); made[v] = v === 'clear' ? await levelC(new ImageData(new Uint8ClampedArray(px.data), W, H), eyeIn(photo, W)) : new ImageData(eyeEnhance(px.data, W, H, v), W, H); } if (cur !== v || !$('lblEyeView')) return; out.getContext('2d').putImageData(made[v], 0, 0); $('lblEyeView').textContent = d[1]; };
+  const pts = new Map(); let gap = 0; box.querySelectorAll('.ev-pane').forEach(p => {
+    p.onwheel = e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2); }; p.onpointerdown = e => { p.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
+    p.onpointermove = e => { const a = pts.get(e.pointerId); if (!a) return; if (pts.size === 1) { const r = orig.offsetWidth || 1, q = orig.offsetHeight || 1; dx += (e.clientX - a[0]) / r; dy += (e.clientY - a[1]) / q; place(); } pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [u, v] = [...pts.values()], g = Math.hypot(u[0] - v[0], u[1] - v[1]); if (gap) zoom(g / gap); gap = g; } }; p.onpointerup = p.onpointercancel = e => { pts.delete(e.pointerId); gap = 0; };
+  });
+  const key = e => { if (e.key === 'Escape') close(); }, close = () => { document.removeEventListener('keydown', key); clearInterval(watch); box.remove(); }, watch = setInterval(() => { if (!S.sess) close(); }, 500); document.addEventListener('keydown', key);
+  box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v)); $('btnEyeZoomIn').onclick = () => zoom(1.4); $('btnEyeZoomOut').onclick = () => zoom(1 / 1.4); $('btnEyeZoomReset').onclick = () => { k = 1; dx = dy = 0; place(); }; $('btnEyeViewerClose').onclick = close; await view('clear');
+}
+/* how a photo was taken, in words for the main doctor */
+const eyeHow = h => ({ app:'taken with the phone’s camera app', guided:'taken with the guide', manual:'taken without the guide check', gallery:'from the gallery, cut to the eye', cut:'cut from the eye photo', uncut:'from the gallery, no eye was recognised' }[h] || '');
+
+/* ---------- photo check: an open-source picture model looks at the anterior segment photo and names what it may show. It runs inside the browser; the photo is not sent anywhere. ---------- */
