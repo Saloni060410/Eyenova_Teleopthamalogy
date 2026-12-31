@@ -4,5 +4,62 @@ A remote doctor registers a patient, writes the complaints and history, and take
 The photo is checked in the browser before it is sent. An ophthalmologist reviews the case and sends back a
 prescription, or asks for a physical examination.
 
-Research prototype. It is not a medical device, and its rules and suggestions need review by a licensed
-ophthalmologist before any clinical use.
+Research prototype. It is not a medical device. The photo rules, the computer suggestion and the diagnosis and
+prescription rules need review by a licensed ophthalmologist before any clinical use.
+
+## The two users
+
+| Login | Screens |
+|---|---|
+| `remotedoctor` | Create Patient, Patient Intake, Queue, Patient list |
+| `doctor` (ophthalmologist) | Patient queue with status, one case with its photos, final diagnosis and prescription, Patient list |
+
+A case is `New` until it is answered, then `Prescribed` or `Call for exam`.
+
+## What is where
+
+| Folder | What |
+|---|---|
+| `web/` | The web app: plain HTML, CSS and JavaScript. `web/step2/` holds the eye finder and the photo rules |
+| `server/`, `api/` | The backend (`/api`): sign-in, patients, cases, photo files |
+| `db/schema.sql` | The database (PostgreSQL, schema `tele`) |
+| `pipeline/`, `training/`, `results/` | The photo check in Python, the model training code and its results |
+
+Data files the app reads: `web/data/diagnosis-rules.json` (complaints to possible diagnoses, and the Rx and advice
+phrases), `web/data/phrases.json` (quick phrases), `pipeline/rules_config.json` (photo check thresholds).
+`web/ai/eye-check-1.onnx` is a third-party open-source picture model (ConvNeXt-Tiny) used for the photo suggestion;
+its training data and accuracy are not documented.
+
+No patient data and no image dataset is kept in this repository.
+
+## Run it on a computer
+
+Needs Node 20 or newer and a PostgreSQL database.
+
+    npm ci
+    export DATABASE_URL=postgresql://user@localhost:5432/tele
+    export APP_SECRET=any-long-random-text
+    DOCTOR_PASSWORD=... REMOTE_PASSWORD=... npm run db:setup     # once: tables and the two users
+    npm run build
+    npm start                                                    # http://localhost:3000
+
+The camera works only on `localhost` or over HTTPS.
+
+## Deploy (Vercel)
+
+`vercel.json` builds `dist/` and serves `api/index.js`. Set `DATABASE_URL` (a pooled connection string) and
+`APP_SECRET` in the Vercel project. Run `npm run db:setup` once against the same database.
+
+## Security notes
+
+- Passwords are stored as scrypt hashes. Five wrong tries lock a login for a minute.
+- The sign-in is a cookie that JavaScript cannot read, valid for 12 hours.
+- A remote doctor sees only their own patients and cases.
+- Of an Aadhaar number only the last four digits and a keyed hash are stored.
+- A case can be answered once.
+
+## Tests
+
+The tests use a scratch database and delete its `tele` schema first.
+
+    TEST_DATABASE_URL=postgresql://user@localhost:5432/tele_test npm test
