@@ -42,6 +42,10 @@ async function read(request, [id]) {
 
 async function send(request) {
   const user = await requireUser(request, 'remote'), body = await readJson(request);
+  const key = text(body.key, 64) || null;
+  const sent = () => key && one('select id, no from tele.cases where remote_user = $1 and send_key = $2', [user.id, key]);
+  const before = await sent();
+  if (before) return json({ id: String(before.id), no: before.no });
   const patient = await findPatient(user, body.pid);
   if (!patient) fail(400, 'Choose a patient.');
   const chief = text(body.chief);
@@ -53,13 +57,16 @@ async function send(request) {
   if (known.length !== ids.length) fail(400, 'A photo did not arrive. Send the case again.');
   const impressions = (Array.isArray(body.impressions) ? body.impressions : []).slice(0, 5).map(v => text(v, 120));
 
-  const made = await transaction(async q => {
+  const insert = () => transaction(async q => {
     const no = 'TM-' + String(await nextNumber(q, 'case')).padStart(4, '0');
     return (await q(
-      `insert into tele.cases (no, pid, remote_user, chief, systemic, ocular, lens, impressions, photos)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id, no`,
-      [no, patient.pid, user.id, chief, text(body.systemic), text(body.ocular), text(body.lens, 40), JSON.stringify(impressions), JSON.stringify(photos)]))[0];
+      `insert into tele.cases (no, pid, remote_user, chief, systemic, ocular, lens, impressions, photos, send_key)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id, no`,
+      [no, patient.pid, user.id, chief, text(body.systemic), text(body.ocular), text(body.lens, 40), JSON.stringify(impressions), JSON.stringify(photos), key]))[0];
   });
+  let made;
+  // the same key arriving twice at once: the second insert is refused and gets the first case
+  try { made = await insert(); } catch (e) { const first = e.code === '23505' && await sent(); if (!first) throw e; return json({ id: String(first.id), no: first.no }); }
   return json({ id: String(made.id), no: made.no }, 201);
 }
 

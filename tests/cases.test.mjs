@@ -37,10 +37,14 @@ test('the remote doctor sends a case', async () => {
   pid = (await remote('POST', '/patients', { name: 'Ram', surname: 'Patle', village: 'Amgaon', mobile: '9876543210' })).body.patient.pid;
   assert.equal((await remote('POST', '/cases', { pid, chief: 'Redness' })).status, 400);
   assert.equal((await remote('POST', '/cases', { pid, chief: 'Redness', photoAntR: { buf: { file: 'a'.repeat(64) } } })).status, 400);
-  const r = await remote('POST', '/cases', { pid, chief: 'Redness', lens: '+30 D', impressions: ['Acute Conjunctivitis'], photoAntR: photo, extras: [] });
+  const body = { key: 'intake-1', pid, chief: 'Redness', lens: '+30 D', impressions: ['Acute Conjunctivitis'], photoAntR: photo, extras: [] };
+  const r = await remote('POST', '/cases', body);
   assert.equal(r.status, 201);
   assert.equal(r.body.no, 'TM-0001');
   caseId = r.body.id;
+  // the same intake sent again (the first answer got lost) makes no second case
+  assert.deepEqual((await remote('POST', '/cases', body)).body, r.body);
+  assert.equal((await remote('GET', '/cases')).body.cases.length, 1);
   assert.equal((await remote('GET', '/cases')).body.cases[0].status, 'New');
 });
 

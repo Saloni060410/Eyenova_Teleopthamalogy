@@ -58,7 +58,9 @@ create table if not exists tele.cases (
   advice      text,
   note        text,
   answered_by int references tele.users,
-  answered_at timestamptz
+  answered_at timestamptz,
+  send_key    text,                          -- set by the sender, so that sending the same intake twice makes one case
+  unique (remote_user, send_key)
 );
 create index if not exists cases_remote on tele.cases (remote_user, created_at desc);
 create index if not exists cases_patient on tele.cases (pid);
