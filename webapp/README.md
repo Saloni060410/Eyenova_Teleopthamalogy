@@ -6,8 +6,8 @@ photo check in Patient Intake · Remote. It keeps that page's OpenCV Haar eye de
 Patient Intake · Remote keeps that page's own screens: on a phone 4 steps (Patient, Complaints, Photos, Send),
 on a laptop one page. Added to its photo part:
 
-- **All four photos are required** (eye photo and anterior photo, both eyes, any order). Next (phone) and
-  Submit (laptop) stay blocked until all four pass:
+- **One eye is enough** (saloni, 31 Dec): an eye photo and an anterior photo of the right or the left eye. The other
+  eye is optional. Next (phone) and Submit (laptop) stay blocked until one eye has both (passed, or kept with Use It):
   - **Eye photo**: the whole eye with its eyelids. Guided camera or gallery (same check).
   - **Anterior photo**: the macro-lens close-up. Guided camera or gallery (same check, saloni, 31 Dec).
 - **Macro lens**: the power of the clip-on lens, or **iPhone macro lens**, which opens the phone's own Ultra Wide

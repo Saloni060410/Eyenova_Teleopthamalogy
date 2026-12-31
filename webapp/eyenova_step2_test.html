@@ -3342,13 +3342,13 @@ function printSheet() { shell().classList.add('pr-receipt'); const done = () => 
 async function remoteDash() {
   const u = await get('users', S.sess.uid), mine = (await all('cases')).filter(c => c.remoteUid === S.sess.uid);
   const ready = mine.filter(c => c.status !== 'New').length;
-  frame('Remote Ophthalmology', '<div class="sh-cards" style="margin-bottom:16px"><button class="sh-tile" data-go="reg"><b>Create Patient</b><span>Register a new patient and get the Patient ID</span></button><button class="sh-tile primary" data-go="rintake"><b>Patient Intake</b><span>Complaints, history and photos of both eyes, sent to the main doctor</span></button>' +
+  frame('Remote Ophthalmology', '<div class="sh-cards" style="margin-bottom:16px"><button class="sh-tile" data-go="reg"><b>Create Patient</b><span>Register a new patient and get the Patient ID</span></button><button class="sh-tile primary" data-go="rintake"><b>Patient Intake</b><span>Complaints, history and eye photos, sent to the main doctor</span></button>' +
     '<button class="sh-tile" data-go="rqueue"><b>Queue</b><span>' + mine.length + ' case(s) · ' + ready + ' answered</span></button></div>' +
     '<div class="sh-card"><h2>My mobile number for WhatsApp alerts</h2><div class="sh-row"><label class="f" style="max-width:260px">Mobile number<input type="text" id="txtRemoteMobile" inputmode="numeric" value="' + esc(u.mobile || '') + '"></label><button class="sh-btn" id="btnRemoteMobileSave">Save</button></div><div id="pnlRemoteMobileMessage"></div><div class="sh-mut">The main doctor can open WhatsApp with a ready message to this number when your prescription is ready.</div></div>', false);
   shell().querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
   $('btnRemoteMobileSave').onclick = async () => { const m = $('txtRemoteMobile').value.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, ''); if (m && !/^[6-9]\d{9}$/.test(m)) { msg($('pnlRemoteMobileMessage'), 'err', 'Enter a 10-digit mobile number.'); return; } u.mobile = m; await put('users', u); msg($('pnlRemoteMobileMessage'), 'ok', m ? 'Saved.' : 'Number removed.'); };
 }
-/* ---------- step 2: the photos of both eyes, used by both intake screens below ----------
+/* ---------- step 2: the eye photos, used by both intake screens below ----------
    An eye or anterior photo is kept only when every rule passes; otherwise it must be taken again. */
 const lensNow = () => localStorage.getItem('eyenovaLens') || '30';
 const step2 = () => import('./step2/check.js');
@@ -3410,7 +3410,7 @@ function intakePhotosHTML(phone) {
     '<div class="ri-two" style="margin-top:10px"><label class="sh-btn ghost sm ri-file">📷 Take photo<input type="file" accept="image/*" capture="environment" hidden id="op-cam"></label><label class="sh-btn ghost sm ri-file">From gallery<input type="file" accept="image/jpeg,image/png" hidden id="op-gal"></label></div><div id="op-m" style="margin-top:8px"></div><div id="op-list" class="wz-thumbs"></div>';
   const record = '<div class="ri-record"><button type="button" id="ri-log">Download test record</button><button type="button" id="ri-logx">Clear</button><span id="ri-logn"></span></div>';
   return (phone ? '<div class="ri-lab">Which eye? *</div><div class="ri-two">' + sides + '</div>' : '<div class="sh-row" style="align-items:center"><b>Which eye?</b> ' + sides + '</div>') +
-    '<div class="sh-mut" style="margin:6px 0 ' + (phone ? '10px' : '12px') + '">The patient’s own right or left. Photos of both eyes are needed.</div>' + lens +
+    '<div class="sh-mut" style="margin:6px 0 ' + (phone ? '10px' : '12px') + '">The patient’s own right or left. Photos of one eye are enough; add the other eye if it has a problem too.</div>' + lens +
     ['R', 'L'].map(s => '<div data-eye="' + s + '">' + (phone ? cards(s) : '<div class="sh-grid2" style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr))">' + cards(s) + '</div>') + '</div>').join('') +
     '<details class="ri-more" open><summary>Optional photos <span class="sh-mut" id="op-n">not required</span></summary>' + views + '</details>' + record;
 }
@@ -3580,13 +3580,19 @@ function intakePhotos(phone, changed) {
   ['op-cam', 'op-gal'].forEach(id => $(id).onchange = () => { const f = $(id).files[0]; $(id).value = ''; if (f) addExtra(f); });
   marks();
 
-  const missingKey = () => PHOTO_KEYS.find(k => !ph[k]) || '';
+  /* one eye is enough (saloni, 31 Dec): both photos of the right eye or of the left one. Otherwise what is missing
+     of the eye already started, or of the eye on the screen */
+  const missingKey = () => {
+    if (['R', 'L'].some(s => ph['eye' + s] && ph['ant' + s])) return '';
+    const s = ['R', 'L'].find(s => ph['eye' + s] || ph['ant' + s]) || side;
+    return (ph['eye' + s] ? 'ant' : 'eye') + s;
+  };
   return {
     ph, extras, urls,
     any:() => PHOTO_KEYS.some(k => ph[k]) || extras.length > 0,
     missing:() => { const k = missingKey(); return k ? 'Take the ' + EYES[k.slice(-1)] + ' eye ' + (k.startsWith('eye') ? 'photo' : 'anterior segment photo') : ''; },
     showMissing:() => { const k = missingKey(); if (k) showSide(k.slice(-1)); },
-    summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two">' + ['eye', 'ant'].map(t => ph[t + s] ? '<img alt="' + EYE_FRAME[t].title + '" src="' + urlOf(ph[t + s]) + '">' : '<span class="sh-mut">' + EYE_FRAME[t].title + ' missing</span>').join('') + '</div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
+    summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].filter(s => ph['eye' + s] || ph['ant' + s]).map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two">' + ['eye', 'ant'].map(t => ph[t + s] ? '<img alt="' + EYE_FRAME[t].title + '" src="' + urlOf(ph[t + s]) + '">' : '<span class="sh-mut">' + EYE_FRAME[t].title + ' not taken</span>').join('') + '</div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
     data:() => ({ lens:lensName(lens()), photoEyeL:ph.eyeL, photoAntL:ph.antL, photoEyeR:ph.eyeR, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })) }),
   };
 }
