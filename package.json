@@ -1,0 +1,19 @@
+{
+  "name": "teleopthamalogy-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Store-and-forward tele-ophthalmology: remote doctor intake with eye photos, ophthalmologist review and prescription.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "db:setup": "node scripts/setup-db.mjs",
+    "start": "node scripts/dev-server.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "4.10.0-release.1",
+    "onnxruntime-web": "1.31.1",
+    "pg": "^8.16.0"
+  }
+}
