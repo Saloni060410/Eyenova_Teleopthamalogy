@@ -1,0 +1,32 @@
+{
+ "chief": [
+  "Right Eye",
+  "Left Eye",
+  "Both Eyes",
+  "Redness of eye",
+  "Watering",
+  "Pain in eye",
+  "Itching",
+  "Blurring of vision",
+  "Foreign body sensation",
+  "Discharge",
+  "Headache",
+  "Floaters",
+  "Swelling of eyelid"
+ ],
+ "systemic": [
+  "No known systemic illness",
+  "Diabetes mellitus",
+  "Hypertension",
+  "Thyroid disorder",
+  "Asthma",
+  "On regular medication"
+ ],
+ "ocular": [
+  "No prior eye surgery",
+  "Cataract surgery RE",
+  "Cataract surgery LE",
+  "Cataract surgery both eyes",
+  "Laser treatment"
+ ]
+}
