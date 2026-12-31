@@ -9,6 +9,7 @@
 import { BASE, cv, loadOpenCV, loadConfig } from './libs.js';
 import { loadEyeFinder, checkAnterior, findEye, fitCornea, focusValue } from './anterior.js';
 import { checkWholeEye } from './wholeeye.js';
+import { levelC } from './enhance.js';
 
 const LOG_KEY = 'eyenovaStep2Log';
 const FRONT_CAMERA = 'The front camera is open. This photo must be taken with the back camera. Close this screen, switch to the back camera and try again.';
@@ -68,8 +69,14 @@ export function downloadLog() {
   a.download = 'eyenova_step2_tests_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
+const PHOTO_NAMES = { ant: 'anterior', antL: 'left anterior', antR: 'right anterior', eyeL: 'left eye', eyeR: 'right eye' };
+/** Marks the last attempt for this photo as used by the doctor although it failed, for tuning the limits. */
+export function logUsedAnyway(kind) {
+  const l = readLog(), name = PHOTO_NAMES[kind];
+  for (let i = l.length - 1; i >= 0; i--) if (l[i].photo === name) { l[i].used_anyway = 'yes'; localStorage.setItem(LOG_KEY, JSON.stringify(l)); return; }
+}
 function logAttempt(kind, lens, camera, trigger, r) {
-  const row = { time: new Date().toISOString(), photo: { ant: 'anterior', antL: 'left anterior', antR: 'right anterior', eyeL: 'left eye', eyeR: 'right eye' }[kind] || kind, lens: lens === 'iphone' ? 'iPhone macro' : isAnt(kind) ? '+' + lens : '', camera, trigger,
+  const row = { time: new Date().toISOString(), photo: PHOTO_NAMES[kind] || kind, enhanced: r.enhanced ? 'yes' : 'no', lens: lens === 'iphone' ? 'iPhone macro' : isAnt(kind) ? '+' + lens : '', camera, trigger,
     width: r.w, height: r.h, passed: r.passed ? 'yes' : 'no', message: r.message };
   r.rows.forEach(x => { row[x.name] = x.value; });
   addLog(row);
@@ -138,35 +145,48 @@ export async function cameraAppProblem(file) {
 const CHECK_PIXELS = 2e6;
 
 /**
- * Checks one picture (canvas or ImageBitmap) with every rule and records the attempt.
+ * Checks one picture (canvas or ImageBitmap) with every rule and records the attempt. The picture is enhanced first
+ * (saloni, 31 Dec): the eye is found, a copy is sharpened around it (enhance.js) and the rules run on that copy.
  * realEye(picture, cornea): how strongly the Haar detector sees an eye on the cornea the model found.
  * eyeSpots(picture): where the Haar detector sees eyes, a second opinion for the model (see findEye).
  */
 export async function checkPicture(kind, picture, lens, { camera = '', trigger = 'live', realEye, eyeSpots, release = false } = {}) {
   const cfg = await prepare(kind);
   const W = picture.width, H = picture.height, s = Math.min(1, Math.sqrt(CHECK_PIXELS / (W * H)));
-  let source = picture;
-  if (s < 1) {
-    source = document.createElement('canvas'); source.width = Math.round(W * s); source.height = Math.round(H * s);
-    const x = source.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(picture, 0, 0, source.width, source.height);
-    if (release) picture.close();      // the full-size copy in memory is not needed while checking
-  }
+  const copy = (from, cw, ch) => {
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, cw, ch);
+    return c;
+  };
+  const source = copy(picture, Math.round(W * s), Math.round(H * s));      // a copy: the photo itself is not enhanced
+  if (s < 1 && release) picture.close();      // the full-size copy in memory is not needed while checking
   const w = source.width, h = source.height, k = w / W;
-  const { canvas, result } = await check(kind, source, w, h, { ...cfg, photo_scale: k }, lens, true, null, eyeSpots && eyeSpots(source));
+  const spots = eyeSpots && eyeSpots(source), seen = await locate(source, w, h, null, eyeSpots);
+  let asTaken = null;      // the eye detector looks at the picture as it was taken
+  if (seen) {
+    asTaken = copy(source, w, h);
+    const x = source.getContext('2d'), image = x.getImageData(0, 0, w, h);
+    x.putImageData(await levelC(image, seen), 0, 0);
+  }
+  // Sharpening raises the focus score, so an enhanced picture has its own limit (rules_config.json).
+  const limit = f => seen ? { ...f, min_sharpness: f.min_sharpness_enhanced } : f;
+  const used = { ...cfg, photo_scale: k, focus: limit(cfg.focus), whole_eye: { ...cfg.whole_eye, focus: limit(cfg.whole_eye.focus) } };
+  const { canvas, result } = await check(kind, source, w, h, used, lens, true, seen, spots);
   canvas.width = 0;
+  result.enhanced = !!seen;
   result.eye = corneaOf(result);
   const found = result.rows.find(x => x.name === 'eye_found');
   if (realEye && result.eye && found && found.ok) {
     const { min_haar_hits: need, min_confidence: sure } = cfg.real_eye, conf = result.results.eye_found.confidence;
-    const hits = realEye(source, result.eye), ok = hits >= need && conf >= sure;
+    const hits = realEye(asTaken || source, result.eye), ok = hits >= need && conf >= sure;
     // A blurred eye also makes the model unsure: then the blur is the thing to fix.
     const blurred = result.problems.some(([name]) => name === 'focus'), why = hits >= need && blurred ? cfg.messages.blurred_eye : cfg.messages.real_eye;
     result.rows.splice(1, 0, { name: 'real_eye', key: 'real_eye', value: [hits, conf], limit: '≥ ' + need + ', ≥ ' + sure, ok, msg: ok ? '' : why });
     result.results.real_eye = hits;
     if (!ok) { result.problems.unshift(['real_eye', why]); result.passed = false; result.message = why; }
   }
+  source.width = 0; if (asTaken) asTaken.width = 0;
   if (s < 1) {      // back to the full photo's pixels
-    source.width = 0;
     result.w = W; result.h = H;
     const e = result.eye;
     if (e) result.eye = { ...e, cx: e.cx / k, cy: e.cy / k, major: e.major / k, minor: e.minor / k };
@@ -204,6 +224,8 @@ export function eyeFocus(canvas, eye, kind, cfg) {
 }
 
 /* ------------------------------------------------------------ the full list of rules */
+
+export const ruleName = name => LABELS[name] || name;
 
 const LABELS = {
   eye_found: 'Eye found', real_eye: 'Looks like a real eye', distance: 'Distance', resolution: 'Eye big enough (pixels)', cornea_in: 'Whole cornea in the photo', position: 'Centred',

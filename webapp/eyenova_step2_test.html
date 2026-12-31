@@ -3417,7 +3417,7 @@ function intakePhotosHTML(phone) {
 
 /* wires what intakePhotosHTML made. changed() is called whenever a photo is kept or removed. */
 function intakePhotos(phone, changed) {
-  const ph = { eyeR:null, antR:null, eyeL:null, antL:null }, extras = [], urls = [], seq = {}; let busy = false, side = 'R';
+  const ph = { eyeR:null, antR:null, eyeL:null, antL:null }, extras = [], urls = [], seq = {}, failedShot = {}; let busy = false, side = 'R';
   /* late results (a check still running when the screen is left) must not land in the next patient's screen */
   const host = $('ri-lens'), alive = () => host.isConnected, q = s => (alive() && shell().querySelector(s)) || document.createElement('div'), qa = s => shell().querySelectorAll(s);
   const pm = k => q('[data-pm="' + k + '"]'), pv = k => q('[data-pv="' + k + '"]'), camBtn = k => q('[data-cam="' + k + '"]');
@@ -3437,13 +3437,13 @@ function intakePhotos(phone, changed) {
   $('ri-logx').onclick = async () => { if (window.confirm('Delete all recorded test attempts on this phone?')) { (await step2()).clearLog(); logInfo(); } };
   logInfo().catch(() => {});
 
-  const clear = k => { seq[k] = (seq[k] || 0) + 1; ph[k] = null; pv(k).innerHTML = ''; q('[data-pr="' + k + '"]').innerHTML = ''; camText(k, false); update(); };
+  const clear = k => { seq[k] = (seq[k] || 0) + 1; ph[k] = null; failedShot[k] = null; pv(k).innerHTML = ''; q('[data-pr="' + k + '"]').innerHTML = ''; camText(k, false); update(); };
   /* photos that passed for another lens are taken again */
   /* without the live camera there is no "move closer", so the distance is written under each button */
   const tips = () => qa('[data-tip]').forEach(d => { const own = lens() === 'iphone'; d.textContent = (own ? 'Take any clip-on lens off. ' : 'Macro lens on. ') + 'Hold the phone about ' + cmOf(lens(), d.dataset.tip.startsWith('ant')) + ' cm from the eye. Use 1×, no zoom.' + (!own && /iPhone/.test(navigator.userAgent) ? ' Keep the flower (macro) button off.' : ''); });
   tips();
   fetchChecker();
-  $('ri-lens').onchange = () => { tips(); localStorage.setItem('eyenovaLens', lens()); PHOTO_KEYS.forEach(k => { if (ph[k]) { clear(k); msg(pm(k), 'info', 'The lens was changed. Take this photo again.'); } }); };
+  $('ri-lens').onchange = () => { tips(); localStorage.setItem('eyenovaLens', lens()); PHOTO_KEYS.forEach(k => { if (ph[k] || failedShot[k]) { clear(k); msg(pm(k), 'info', 'The lens was changed. Take this photo again.'); } }); };
   const preview = (k, f) => { const u = URL.createObjectURL(f); urls.push(u); pv(k).innerHTML = '<img alt="" src="' + u + '" style="display:block;max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--sh-line);margin-bottom:8px">'; pv(k).querySelectorAll('img').forEach(zoomable); };
   const showRules = async (k, rows) => { const html = rows && rows.length ? (await step2()).ruleListHTML(rows) : ''; if (alive()) q('[data-pr="' + k + '"]').innerHTML = html; };
   const pause = () => new Promise(r => setTimeout(r, 30));      // lets the page show its message first
@@ -3454,13 +3454,19 @@ function intakePhotos(phone, changed) {
     o.getContext('2d').drawImage(full, got.cut.x, got.cut.y, w, h, 0, 0, w, h);
     return new File([await new Promise((ok, no) => o.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
   };
-  /* a photo that passed: keeps it, with the frame it came from and the sharpened views made beside it */
+  /* shows the picture under the photo's name sharpened, as the check saw it. eye: the cornea, in the blob's pixels */
+  const showSharp = async (k, blob, eye) => {
+    const img = pv(k).querySelector('img'), mine = seq[k]; if (!img) return;
+    try { const size = await sizeOf(blob), c = await eyeCanvas(blob, 1200), g = c.getContext('2d'), f = c.width / size.w; g.putImageData(await levelC(g.getImageData(0, 0, c.width, c.height), eye && { cx:eye.cx * f, cy:eye.cy * f, major:eye.major * f }), 0, 0); if (img.isConnected && mine === seq[k]) img.src = c.toDataURL('image/jpeg', 0.92); } catch (e) {}
+  };
+  /* a photo that is kept (it passed, or the doctor chose to use it): with the frame it came from and the sharpened views made beside it */
   const accept = async (k, got, res) => {
     const mine = seq[k], ant = k.startsWith('ant'), eyeName = EYES[k.slice(-1)]; let file = got.file, single = got.raw;
+    const { ruleName } = await step2();
     /* the live finder never saw the eye: the pictures were cut at the circle, which may cut off part of the eye,
        so the checked frame is cut around the cornea the model found instead */
     if (got.full && !got.centred && res.eye) file = single = await cutAround(got.full, res.eye, ant, k, got);
-    preview(k, file); msg(pm(k), 'info', 'Photo passed. Making the ' + (ant ? 'crops' : 'sharpened copy') + '…');
+    preview(k, file); msg(pm(k), 'info', (res.passed ? 'Photo passed.' : 'Keeping this photo.') + ' Making the ' + (ant ? 'crops' : 'sharpened copy') + '…');
     /* where the cornea is in the kept photo (the check saw the whole frame): the sharpening is strongest there */
     const cut = got.cut || { x:0, y:0 }, eye = res.eye && { cx:res.eye.cx - cut.x, cy:res.eye.cy - cut.y, major:res.eye.major };
     let views = [], failed = '';
@@ -3472,15 +3478,31 @@ function intakePhotos(phone, changed) {
     } catch (e) { failed = ' The extra views could not be made: ' + (e.message || e); }
     const size = await sizeOf(file), buf = await file.arrayBuffer(), raw = single ? { buf:await single.arrayBuffer(), type:single.type } : null;
     if (mine !== seq[k] || !alive()) return;
-    const p = ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w:size.w, h:size.h, raw, how:got.how, check:{ passed:true, results:res.results, rows:res.rows }, views, eye:eye && { cx:eye.cx / size.w, cy:eye.cy / size.w, major:eye.major / size.w } };
+    const p = ph[k] = { ok:true, buf, type:file.type || 'image/jpeg', name:file.name, size:file.size, w:size.w, h:size.h, raw, how:got.how, check:{ passed:res.passed, results:res.results, rows:res.rows, used_anyway:!res.passed, failed:res.rows.filter(x => !x.ok).map(x => ruleName(x.name)) }, views, eye:eye && { cx:eye.cx / size.w, cy:eye.cy / size.w, major:eye.major / size.w } };
     pv(k).insertAdjacentHTML('beforeend', '<div class="ri-two"><button type="button" class="sh-btn ghost' + (phone ? '' : ' sm') + '" data-see="' + k + '">See the enhanced view</button></div><div class="wz-thumbs">' + views.map(v => '<div class="wz-th wz-view"><img alt="' + esc(v.label) + '" src="' + urlOf(v) + '"><div>' + esc(v.label) + '</div></div>').join('') + '</div>');
     pv(k).querySelectorAll('.wz-th img').forEach(zoomable);
     q('[data-see="' + k + '"]').onclick = () => eyeViewer(p, EYE_FRAME[ant ? 'ant' : 'eye'].title + ' · ' + eyeName + ' eye');
-    (async () => { try { const c = await eyeCanvas(new Blob([p.buf], { type:p.type }), 1200), g = c.getContext('2d'), im = pv(k).querySelector('img'); g.putImageData(await levelC(g.getImageData(0, 0, c.width, c.height), eyeIn(p, c.width)), 0, 0); if (im && im.isConnected) im.src = c.toDataURL('image/jpeg', 0.92); } catch (e) {} })();      // shown sharpened (level C), kept as it was taken
-    msg(pm(k), failed ? 'err' : 'ok', '✓ Good photo. ' + capital(eyeName) + ' eye, ' + size.w + ' × ' + size.h + '.' + esc(failed)); camText(k, true); await showRules(k, res.rows); update(); logInfo();
+    showSharp(k, new Blob([p.buf], { type:p.type }), eyeIn(p, size.w));      // shown sharpened (level C), kept as it was taken
+    msg(pm(k), failed ? 'err' : res.passed ? 'ok' : 'info', (res.passed ? '✓ Good photo. ' : '✓ Used as you chose. The specialist will see which checks failed. ') + capital(eyeName) + ' eye, ' + size.w + ' × ' + size.h + '.' + esc(failed)); camText(k, true); await showRules(k, res.rows); update(); logInfo();
     if (!ant && !ph['ant' + k.slice(-1)]) setTimeout(() => { const c = camBtn('ant' + k.slice(-1)); if (c && !busy && c.offsetParent) c.parentNode.scrollIntoView({ behavior:'smooth', block:'center' }); }, 1600);      // time to look at the first photo, then on to the second
   };
-  const refused = async (k, r, file) => { clear(k); if (file) { preview(k, file); camText(k, true); } msg(pm(k), 'err', 'Retake this photo. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list).' : r.message)); await showRules(k, r.rows); if (phone) pm(k).scrollIntoView({ behavior:'smooth', block:'start' }); logInfo(); };
+  /* a photo that failed: the doctor is asked to take it again, or can use it all the same (saloni, 31 Dec). got: as for accept */
+  const refused = async (k, r, got) => {
+    clear(k); failedShot[k] = { got, res:r }; preview(k, got.file); camText(k, true);
+    const c = got.cut || { x:0, y:0 }; showSharp(k, got.file, r.eye && { cx:r.eye.cx - c.x, cy:r.eye.cy - c.y, major:r.eye.major });
+    msg(pm(k), 'err', 'Retake this photo. ' + esc(r.problems && r.problems.length > 1 ? r.problems.length + ' things to fix (see the list).' : r.message) + '<div style="margin-top:8px">If the photo looks good to you, you can use it.</div><button type="button" class="sh-btn ghost' + (phone ? ' ri-wide' : ' sm') + '" data-use="' + k + '" style="margin-top:6px">Use It</button>');
+    await showRules(k, r.rows); if (phone) pm(k).scrollIntoView({ behavior:'smooth', block:'start' }); logInfo();
+  };
+  const useAnyway = async k => {
+    const f = failedShot[k]; if (!f || busy) return; busy = true; let full = null;
+    try {
+      clear(k); (await step2()).logUsedAnyway(k);
+      if (f.got.whole) full = await createImageBitmap(f.got.whole, { imageOrientation:'from-image' });
+      await accept(k, full ? { ...f.got, full } : f.got, f.res);
+    } catch (e) { msg(pm(k), 'err', 'The photo could not be kept: ' + esc(e.message || e)); } finally { if (full) full.close(); busy = false; }
+  };
+  /* on the message box, so that the button still works after the camera was opened and closed again */
+  qa('[data-pm]').forEach(m => m.onclick = e => { const b = e.target.closest('[data-use]'); if (b) useAnyway(b.dataset.use); });
   /* the guided camera (eyeCamera); the photo it gives is checked with every rule */
   qa('[data-cam]').forEach(btn => btn.onclick = async () => {
     const k = btn.dataset.cam, m = pm(k), before = m.innerHTML; if (busy) return;
@@ -3495,8 +3517,13 @@ function intakePhotos(phone, changed) {
       clear(k); msg(m, 'info', 'Checking the photo…'); await pause();
       const res = await check.checkPicture(k, got.full, lens(), { camera:'live camera', trigger:got.how, realEye, eyeSpots });
       if (!alive()) return;
-      if (res.passed) await accept(k, got, res); else await refused(k, res, got.file);
-      got.full.width = 0;
+      if (res.passed) await accept(k, got, res);
+      else {      // the whole frame is kept as a JPEG, which needs far less memory than the camera picture
+        got.whole = new File([await new Promise((ok, no) => got.full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' });
+        got.full.width = 0; got.full = null;
+        await refused(k, res, got);
+      }
+      if (got.full) got.full.width = 0;
     } catch (e) {
       msg(m, 'err', e && e.name === 'NoCamera' ? 'This browser cannot open the camera here. Open the page from its web address (https) on the phone.' : 'The photo could not be taken: ' + esc(e && e.message || e));
     } finally { busy = false; }
@@ -3511,7 +3538,7 @@ function intakePhotos(phone, changed) {
       if (wrong) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(wrong)); return; }
       const res = await check.checkFile(k, f, lens(), { trigger:'camera app', realEye, eyeSpots });
       if (!alive()) return;
-      if (!res.passed) { await refused(k, res, f); return; }
+      if (!res.passed) { await refused(k, res, { file:f, how:'app', whole:f }); return; }
       /* from here as with the live camera: cut around the cornea, and the whole photo kept beside the close-up */
       full = await createImageBitmap(f, { imageOrientation:'from-image' });      // the eye is cut from the full-size photo
       await accept(k, { file:f, how:'app', full, whole:f }, res);
@@ -3523,9 +3550,9 @@ function intakePhotos(phone, changed) {
     try {
       preview(k, f); msg(pm(k), 'info', 'Checking the photo… (the first time this downloads about 15 MB)');
       const basic = await checkPhoto(f, 'eye');   // file type, size, light, blur
-      if (!basic.ok) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(basic.msg)); return; }
+      if (!basic.ok && !basic.soft) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(basic.msg)); return; }      // light and blur are judged after enhancing, by checkFile
       const res = await (await step2()).checkFile(k, f, lens(), { realEye, eyeSpots });
-      if (!res.passed) await refused(k, res, f); else await accept(k, { file:f, how:'gallery' }, res);
+      if (!res.passed) await refused(k, res, { file:f, how:'gallery' }); else await accept(k, { file:f, how:'gallery' }, res);
     } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { busy = false; }
   });
 
@@ -3535,11 +3562,15 @@ function intakePhotos(phone, changed) {
     qa('[data-rx]').forEach(b => b.onclick = () => { extras.splice(+b.dataset.rx, 1); listExtras(); update(); });
   };
   const addExtra = async f => {
-    msg($('op-m'), 'info', 'Checking the photo…'); const b = await checkPhoto(f, 'eye');
-    if (!b.ok) { msg($('op-m'), 'err', 'Photo not added. ' + esc(b.msg)); return; }
-    const u = URL.createObjectURL(f); urls.push(u);
-    extras.push({ label:$('op-t').value, eye:$('op-e').value, photo:b, url:u });
-    msg($('op-m'), 'ok', esc($('op-t').value) + ' (' + EYES[$('op-e').value] + ' eye) added.'); listExtras(); update();
+    msg($('op-m'), 'info', 'Checking the photo…'); const b = await checkPhoto(f, 'eye'), label = $('op-t').value, eye = $('op-e').value;
+    const add = photo => {
+      const u = URL.createObjectURL(f); urls.push(u);
+      extras.push({ label, eye, photo, url:u });
+      msg($('op-m'), 'ok', esc(label) + ' (' + EYES[eye] + ' eye) added.'); listExtras(); update();
+    };
+    if (b.ok) return add(b);
+    msg($('op-m'), 'err', 'Photo not added. ' + esc(b.msg) + (b.soft ? '<div style="margin-top:6px"><button type="button" class="sh-btn ghost sm" id="op-use">Use It</button></div>' : ''));
+    if (b.soft) $('op-use').onclick = () => add(b.soft);
   };
   ['op-cam', 'op-gal'].forEach(id => $(id).onchange = () => { const f = $(id).files[0]; $(id).value = ''; if (f) addExtra(f); });
   marks();
@@ -3571,7 +3602,7 @@ function rintakeDesk() {
   frame('Patient Intake · Remote', '<div id="pnlRemotePatientPicker"></div><div class="sh-card"><div class="sh-mut" style="margin-bottom:8px">The header and footer of the main doctor are always shown and printed on the prescription.</div>' +
     '<div class="rxh" style="border:1px solid var(--sh-line);border-radius:10px;padding:10px"><img alt="" src="' + logoSrc() + '"><div><h2>EYE NOVA HOSPITAL</h2><div>C/o.Acheso Rural Healthcare Pvt. Ltd., Gondia Road, Amgaon, MH 441902</div></div><div class="rxd"><b>Dr. Shruti Doye (डॉ.श्रुती डोये)</b><br>M.B.B.S., M.S. (Ophthalmology) CCDR</div></div></div>' +
     FLD.map(([k, t]) => '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">' + t + ':</div><textarea id="txtRemote' + k + '" rows="' + (k === 'chief' ? 3 : 2) + '" style="width:100%;font:12px Arial;padding:8px;border:1px solid #b7cdd6;border-radius:8px"></textarea><div class="rchips" data-k="' + k + '">' + window.__phr.items(k).map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div></div>').join('') +
-    '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">Photos</div>' + intakePhotosHTML(false) + '<div class="sh-mut" style="margin-top:8px">Take photo opens a guided camera: follow the words on the screen, the pictures are taken by themselves. A photo is kept only when every check passes, otherwise take it again.</div></div>' +
+    '<div class="sh-card"><div style="font:700 14px Arial;margin-bottom:6px">Photos</div>' + intakePhotosHTML(false) + '<div class="sh-mut" style="margin-top:8px">Take photo opens a guided camera: follow the words on the screen, the pictures are taken by themselves. A photo that fails a check should be taken again. If it looks good to you, press Use It and the specialist is told.</div></div>' +
     '<div class="sh-card"><div id="pnlRemoteIntakeMessage"></div><button class="sh-btn navy" id="btnRemoteSubmit" disabled>Submit to main doctor</button></div>');
   let pat = null, P = null;
   const upd = () => { $('btnRemoteSubmit').disabled = !(pat && P && !P.missing() && $('txtRemotechief').value.trim()); };
@@ -3688,7 +3719,7 @@ async function tmcase() {
   const imps = window.__dx.rank(c.chief, c.systemic, c.ocular).slice(0, 8);
   frame('Case ' + esc(c.no), '<div class="sh-card"><div class="sh-row"><h2 style="margin:0">' + esc(p ? patName(p) : c.pid) + '</h2>' + pill(c.status) + '</div><div class="sh-mut" style="margin-top:4px">' + (p ? [p.age ? 'Age ' + esc(p.age) : '', esc(p.sex || ''), esc(p.village), 'Mobile ' + esc(p.mobile)].filter(Boolean).join(' · ') + ' · ' : '') + 'Patient ID ' + esc(c.pid) + ' · sent by ' + esc(c.remoteName) + ' on ' + fmtDT(c.ts) + '</div></div>' +
     '<div class="sh-card">' + txt('Chief complaints', c.chief) + txt('Systemic illness History', c.systemic) + txt('Ocular surgical history', c.ocular) + '</div>' +
-    '<div class="sh-card"><h2>Photos</h2>' + (c.lens ? '<div class="sh-mut" style="margin-bottom:8px">Macro lens ' + esc(c.lens) + '</div>' : '') + '<div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + shots.map(([t, ph], i) => '<div><div class="sh-mut"><b>' + t + (c.side ? ' · ' + esc(c.side) + ' eye' : '') + '</b> ' + esc(eyeHow(ph.how || (t.includes('nterior') ? c.howAnt : c.howEye))) + '</div><img alt="' + t + '" data-big="' + i + '" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"><div style="margin-top:6px"><button class="sh-btn sm" data-open="' + i + '">Open: original and enhanced</button></div></div>').join('') + '</div>' + (opts.length ? '<div style="margin-top:12px"><b>Optional photos</b>' + small(opts) + '</div>' : '') + (crops.length ? '<div style="margin-top:12px"><b>Crops and enhanced close-ups</b>' + small(crops) + '</div>' : '') + '</div>' +
+    '<div class="sh-card"><h2>Photos</h2>' + (c.lens ? '<div class="sh-mut" style="margin-bottom:8px">Macro lens ' + esc(c.lens) + '</div>' : '') + '<div class="sh-grid2" style="grid-template-columns:1fr 1fr">' + shots.map(([t, ph], i) => '<div><div class="sh-mut"><b>' + t + (c.side ? ' · ' + esc(c.side) + ' eye' : '') + '</b> ' + esc(eyeHow(ph.how || (t.includes('nterior') ? c.howAnt : c.howEye))) + '</div>' + (ph.check && ph.check.used_anyway ? '<div class="sh-msg err">The village doctor used this photo although these checks failed: ' + esc(ph.check.failed.join(', ')) + '</div>' : '') + '<img alt="' + t + '" data-big="' + i + '" src="' + imgUrl(ph) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--sh-line);cursor:zoom-in"><div style="margin-top:6px"><button class="sh-btn sm" data-open="' + i + '">Open: original and enhanced</button></div></div>').join('') + '</div>' + (opts.length ? '<div style="margin-top:12px"><b>Optional photos</b>' + small(opts) + '</div>' : '') + (crops.length ? '<div style="margin-top:12px"><b>Crops and enhanced close-ups</b>' + small(crops) + '</div>' : '') + '</div>' +
     '<div class="sh-card" id="pnlTmPossible"><h2>Possible diagnosis</h2><div class="sh-mut" style="margin-bottom:6px">Suggestions only. The final diagnosis is the doctor\'s.</div>' +
       '<b>From the complaints and history</b> <span class="sh-mut">(Diagnosis Excel)</span>' + (imps.length ? '<table class="sh-t">' + imps.map((n, i) => '<tr><td style="width:30px"><b>' + (i + 1) + '</b></td><td>' + esc(n) + '</td></tr>').join('') + '</table>' : '<div class="sh-mut">No suggestion from the complaints entered.</div>') +
       '<div style="margin-top:12px"><b>From the close-up photos</b> <span class="sh-mut">(computer suggestion)</span></div><div id="pnlTmChecks"></div></div>' +

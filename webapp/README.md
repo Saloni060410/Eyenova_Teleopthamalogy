@@ -20,8 +20,14 @@ on a laptop one page. Added to its photo part:
   Eye photo: the page's own eye finder guides it. Anterior: the model finds the cornea (the page's circle
   finder failed on close-ups), and the words ask to come closer until it has enough pixels. A blurred eye reads about
   15% too big, so the size is measured again in the sharpest picture before it is accepted.
-- **The check** (`step2/check.js`): every rule of `pipeline/rules_config.json` (`step2/anterior.js`,
-  `step2/wholeeye.js`) on the whole camera picture that was kept. A photo that fails must be taken again.
+- **The check** (`step2/check.js`): the eye is found, a copy of the picture is enhanced around it (`step2/enhance.js`),
+  and every rule of `pipeline/rules_config.json` (`step2/anterior.js`, `step2/wholeeye.js`) runs on that copy
+  (saloni, 31 Dec; this page only, the Python check looks at the photo as taken). Sharpening raises the focus score,
+  so the page uses `min_sharpness_enhanced` (7.5) instead of `min_sharpness` (5). The eye detector of "Looks like a
+  real eye" still looks at the picture as taken. A photo that fails is to be taken again.
+- **Use It**: the village doctor can keep a photo that failed (also an optional photo refused for light or blur).
+  The main doctor sees on the case which checks failed; the test record gets `used_anyway`. Still refused with no
+  button: a file that is not a JPG or PNG, too large or small, and (camera app) an old, front-camera or zoomed photo.
 - **Distance** is measured and shown but never fails a photo (saloni, 30 Dec). A sharp eye with enough pixels is
   fine at any distance. The live camera says "Move a little closer" only until the eye has enough pixels.
   Too close is caught by "Whole eye in the photo" (eye photo) and "Whole cornea in the photo" (anterior).
@@ -32,9 +38,10 @@ on a laptop one page. Added to its photo part:
   when the model's answer does not match where the Haar detector sees an eye, the model looks again there.
 - **Extra pictures** (`step2/enhance.js`), saved beside the photo. Anterior: eye crop, cornea close-up
   (sharpened) and the whole frame. Eye photo: sharpened copy.
-- **Sharpening** (`levelC` in `step2/enhance.js`), saved copies, preview and enhanced view: the iris and cornea get
-  level C plus a little local contrast, the surroundings a lighter sharpening (saloni, 30 Dec). The cornea's place is
-  kept with the photo (`eye`, as shares of its width); a photo saved before this gets level C everywhere.
+- **Enhancement** (`levelC` in `step2/enhance.js`), the checked copy, saved copies, preview and enhanced view: level C
+  plus a little local contrast on the iris, cornea, eye and lashes (an oval 2.6 cornea radii to each side and 1.8 up
+  and down); the skin outside is left as taken (saloni, 31 Dec). The cornea's place is kept with the photo (`eye`, as
+  shares of its width); a photo without it gets level C everywhere.
 - **Phone's camera app**: off since 31 Dec (saloni: keep the live camera). `LIVE_CAMERA = false` in the page makes
   "Take photo" on a phone open it again. No live guidance then; the distance to hold is written under the button and
   every rule runs afterwards. Refused: a photo not taken in the last 5 minutes, front camera,
