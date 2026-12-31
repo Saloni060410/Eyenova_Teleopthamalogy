@@ -50,6 +50,9 @@ The camera works only on `localhost` or over HTTPS.
 `vercel.json` builds `dist/` and serves `api/index.js`. Set `DATABASE_URL` (a pooled connection string) and
 `APP_SECRET` in the Vercel project. Run `npm run db:setup` once against the same database.
 
+Three times a day Vercel calls `/api/health`, which reads the database, so that a free database that would
+otherwise be paused after a quiet week stays awake. This makes pausing unlikely but does not guarantee it.
+
 ## Security notes
 
 - Passwords are stored as scrypt hashes. Five wrong tries lock a login for a minute.
