@@ -25,6 +25,8 @@ on a laptop one page. Added to its photo part:
   (saloni, 31 Dec; this page only, the Python check looks at the photo as taken). Sharpening raises the focus score,
   so the page uses `min_sharpness_enhanced` (7.5) instead of `min_sharpness` (5). The eye detector of "Looks like a
   real eye" still looks at the picture as taken. A photo that fails is to be taken again.
+- After a check, the card shows the photo **as taken** and **sharpened**, one under the other (tap to enlarge), so the
+  village doctor can compare them before keeping it (saloni, 31 Dec).
 - **Use It**: the village doctor can keep a photo that failed (also an optional photo refused for light or blur).
   The main doctor sees on the case which checks failed; the test record gets `used_anyway`. Still refused with no
   button: a file that is not a JPG or PNG, too large or small, and (camera app) an old, front-camera or zoomed photo.
