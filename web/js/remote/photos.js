@@ -1,6 +1,6 @@
 
 /* ---------- step 2: the eye photos, used by both intake screens below ----------
-   An eye or anterior photo is kept only when every rule passes; otherwise it must be taken again. */
+   An anterior photo is kept only when every rule passes; otherwise it must be taken again. */
 const lensNow = () => localStorage.getItem('teleLens') || '30';
 const step2 = () => import('/step2/check.js');
 /* The photo checker (about 15 MB) is downloaded and started as soon as a patient button is pressed, so that the camera
@@ -44,7 +44,7 @@ const OPT_VIEWS = ['Lower lid pulled down', 'Upper lid flipped (everted)', 'Look
    camera app on phones instead. */
 const LIVE_CAMERA = true;
 const appInput = k => '<input type="file" accept="image/jpeg" capture="environment" hidden data-app="' + k + '">';
-const cmOf = (v, ant) => v === 'iphone' ? (ant === undefined ? '3 to 5' : ant ? '3' : '5') : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
+const cmOf = v => v === 'iphone' ? '3' : String(Math.round(1000 / v) / 10), lensName = v => v === 'iphone' ? 'iPhone (built in)' : '+' + v + ' D', lensLabel = v => lensName(v) + ' (about ' + cmOf(v) + ' cm)';
 const capital = s => s[0].toUpperCase() + s.slice(1);
 
 /* the lens choice, the eye buttons, the anterior segment photo of each eye and the extra views. phone: the four-step screen */
@@ -91,7 +91,7 @@ function intakePhotos(phone, changed) {
   const clear = k => { seq[k] = (seq[k] || 0) + 1; ph[k] = null; failedShot[k] = null; pv(k).innerHTML = ''; q('[data-pr="' + k + '"]').innerHTML = ''; camText(k, false); update(); };
   /* photos that passed for another lens are taken again */
   /* without the live camera there is no "move closer", so the distance is written under each button */
-  const tips = () => qa('[data-tip]').forEach(d => { const own = lens() === 'iphone'; d.textContent = (own ? 'Take any clip-on lens off. ' : 'Macro lens on. ') + 'Hold the phone about ' + cmOf(lens(), d.dataset.tip.startsWith('ant')) + ' cm from the eye. Use 1×, no zoom.' + (!own && /iPhone/.test(navigator.userAgent) ? ' Keep the flower (macro) button off.' : ''); });
+  const tips = () => qa('[data-tip]').forEach(d => { const own = lens() === 'iphone'; d.textContent = (own ? 'Take any clip-on lens off. ' : 'Macro lens on. ') + 'Hold the phone about ' + cmOf(lens()) + ' cm from the eye. Use 1×, no zoom.' + (!own && /iPhone/.test(navigator.userAgent) ? ' Keep the flower (macro) button off.' : ''); });
   tips();
   fetchChecker();
   $('ri-lens').onchange = () => { tips(); localStorage.setItem('teleLens', lens()); PHOTO_KEYS.forEach(k => { if (ph[k] || failedShot[k]) { clear(k); msg(pm(k), 'info', 'The lens was changed. Take this photo again.'); } }); };
@@ -105,8 +105,8 @@ function intakePhotos(phone, changed) {
     o.getContext('2d').drawImage(full, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
     return new File([await new Promise((ok, no) => o.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
   };
-  const cutAround = async (full, c, ant, name, got) => {
-    const w = Math.min(full.width, Math.round(c.major * (ant ? 2.6 : 4.5))), h = Math.min(full.height, Math.round(w * (ant ? 0.85 : 0.7))), o = document.createElement('canvas'); o.width = w; o.height = h;
+  const cutAround = async (full, c, name, got) => {
+    const w = Math.min(full.width, Math.round(c.major * 2.6)), h = Math.min(full.height, Math.round(w * 0.85)), o = document.createElement('canvas'); o.width = w; o.height = h;
     got.cut = { x:Math.max(0, Math.min(full.width - w, c.cx - w / 2)), y:Math.max(0, Math.min(full.height - h, c.cy - h / 2)) };
     o.getContext('2d').drawImage(full, got.cut.x, got.cut.y, w, h, 0, 0, w, h);
     return new File([await new Promise((ok, no) => o.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.96))], name + '.jpg', { type:'image/jpeg' });
@@ -135,20 +135,20 @@ function intakePhotos(phone, changed) {
   /* every picture made from one photo, before it is kept or refused, so that all can be seen before the doctor decides.
      Gives the photo as it would be kept (not yet marked ok) and a note if the extra views failed. */
   const prepared = async (k, got, res) => {
-    const ant = k.startsWith('ant'); let file = got.file, single = got.raw, own = null, views = [], failed = '';
+    let file = got.file, single = got.raw, own = null, views = [], failed = '';
     /* the full frame; for a gallery photo, or one the camera already freed, it is read again from the saved copy */
     const full = got.full || (got.whole ? (own = await createImageBitmap(got.whole, { imageOrientation:'from-image' })) : null);
     try {
       /* the photo kept is the crop that was checked, at full size; without one, the live finder never saw the eye and
          the pictures were cut at the circle, so the checked frame is cut around the cornea the model found instead */
       if (full && res.crop) file = single = await cutBox(full, res.crop, k, got);
-      else if (full && !got.centred && res.eye) file = single = await cutAround(full, res.eye, ant, k, got);
+      else if (full && !got.centred && res.eye) file = single = await cutAround(full, res.eye, k, got);
       /* where the cornea is in the kept photo (the check saw the whole frame): the sharpening is strongest there */
       const cut = got.cut || { x:0, y:0 }, eye = res.eye && { cx:res.eye.cx - cut.x, cy:res.eye.cy - cut.y, major:res.eye.major };
       try {
         const whole = got.whole ? got.whole : full ? new File([await new Promise((ok, no) => full.toBlob(b => b ? ok(b) : no(new Error('not saved')), 'image/jpeg', 0.95))], k + '-whole.jpg', { type:'image/jpeg' }) : null;
-        const made = await (await import('/step2/enhance.js')).makeViews({ kind:k, photo:ant ? whole : file, cornea:ant ? res.eye : eye });
-        if (ant) made.push({ label:'Whole frame, as taken', blob:whole });
+        const made = await (await import('/step2/enhance.js')).makeViews({ kind:k, photo:whole, cornea:res.eye });
+        made.push({ label:'Whole frame, as taken', blob:whole });
         views = await Promise.all(made.map(async v => ({ label:v.label, buf:await v.blob.arrayBuffer(), type:'image/jpeg' })));
       } catch (e) { failed = ' The extra views could not be made: ' + (e.message || e); }
       const size = await sizeOf(file), buf = await file.arrayBuffer(), raw = single ? { buf:await single.arrayBuffer(), type:single.type } : null;
@@ -157,12 +157,12 @@ function intakePhotos(phone, changed) {
   };
   /* all of them on the card: cropped and sharpened, the enhanced view and the crops */
   const showPictures = async (k, photo, res) => {
-    const ant = k.startsWith('ant'), blob = new Blob([photo.buf], { type:photo.type });
+    const blob = new Blob([photo.buf], { type:photo.type });
     preview(k, blob);
     const small = res.cropped ? photo.views.filter(v => !v.label.startsWith('Eye crop')) : photo.views;      // that one is the "Cropped and sharpened" picture above
     pv(k).insertAdjacentHTML('beforeend', '<div class="ri-two"><button type="button" class="sh-btn ghost' + (phone ? '' : ' sm') + '" data-see="' + k + '">See the enhanced view</button></div><div class="wz-thumbs">' + small.map(v => '<div class="wz-th wz-view"><img alt="' + esc(v.label) + '" src="' + urlOf(v) + '"><div>' + esc(v.label) + '</div></div>').join('') + '</div>');
     pv(k).querySelectorAll('.wz-th img').forEach(zoomable);
-    q('[data-see="' + k + '"]').onclick = () => eyeViewer(photo, EYE_FRAME[ant ? 'ant' : 'eye'].title + ' · ' + EYES[k.slice(-1)] + ' eye');
+    q('[data-see="' + k + '"]').onclick = () => eyeViewer(photo, EYE_FRAME.title + ' · ' + EYES[k.slice(-1)] + ' eye');
     if (res.sharpened) showPair(k, blob, res.sharpened); else await showSharp(k, blob);      // kept as taken; the sharpened picture is for looking
   };
   /* a photo that is kept (it passed, or the doctor chose to use it): with the frame it came from and the sharpened views made beside it.
@@ -202,10 +202,10 @@ function intakePhotos(phone, changed) {
     busy = true;
     try {
       msg(m, 'info', 'Starting the camera…');
-      const check = await step2(), ready = check.prepare(k), ant = k.startsWith('ant');      // loads while the camera opens
+      const check = await step2(), ready = check.prepare(k);      // loads while the camera opens
       ready.catch(() => {});      // reported by eyeCamera, or by the camera's own error
-      const got = await eyeCamera(ant ? 'ant' : 'eye', capital(EYES[k.slice(-1)]), { check, ready, lens:lens(),
-        tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens(), ant) + ' cm</b> from the eye' + (ant ? '.' : ', so that the whole eye and its eyelids fit.') });
+      const got = await eyeCamera(capital(EYES[k.slice(-1)]), { check, ready, lens:lens(),
+        tip:(lens() === 'iphone' ? 'Take any clip-on lens off. Hold' : 'With the macro lens on, hold') + ' the phone about <b>' + cmOf(lens()) + ' cm</b> from the eye.' });
       if (!got) { m.innerHTML = before; return; }
       clear(k); msg(m, 'info', 'Checking the photo…'); await pause();
       const res = await check.checkPicture(k, got.full, lens(), { camera:'live camera', trigger:got.how, realEye, eyeSpots });
@@ -247,9 +247,9 @@ function intakePhotos(phone, changed) {
       if (!basic.ok && !basic.soft) { clear(k); msg(pm(k), 'err', 'Photo not kept. ' + esc(basic.msg)); return; }      // light and blur are judged after enhancing, by checkFile
       const res = await (await step2()).checkFile(k, f, lens(), { realEye, eyeSpots });
       /* a close-up is kept as with the camera: cut around the cornea, with the whole photo beside it */
-      const ant = k.startsWith('ant'), got = { file:f, how:'gallery', whole:ant ? f : null };
+      const got = { file:f, how:'gallery', whole:f };
       if (!res.passed) { await refused(k, res, got); return; }
-      if (ant) full = await createImageBitmap(f, { imageOrientation:'from-image' });
+      full = await createImageBitmap(f, { imageOrientation:'from-image' });
       await accept(k, { ...got, full }, res);
     } catch (e) { msg(pm(k), 'err', 'The photo could not be checked: ' + esc(e.message || e)); } finally { if (full) full.close(); busy = false; }
   });
@@ -280,7 +280,7 @@ function intakePhotos(phone, changed) {
     any:() => PHOTO_KEYS.some(k => ph[k]) || extras.length > 0,
     missing:() => { const k = missingKey(); return k ? 'Take the ' + EYES[k.slice(-1)] + ' eye anterior segment photo' : ''; },
     showMissing:() => { const k = missingKey(); if (k) showSide(k.slice(-1)); },
-    summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].filter(s => ph['ant' + s]).map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two"><img alt="' + EYE_FRAME.ant.title + '" src="' + urlOf(ph['ant' + s]) + '"></div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
+    summary:() => '<div class="sh-mut">Macro lens ' + lensLabel(lens()) + '</div>' + ['R', 'L'].filter(s => ph['ant' + s]).map(s => '<div style="margin-top:8px"><b>' + capital(EYES[s]) + ' eye</b></div><div class="ri-two"><img alt="' + EYE_FRAME.title + '" src="' + urlOf(ph['ant' + s]) + '"></div>').join('') + (extras.length ? '<div class="sh-mut" style="margin-top:8px">Optional photos: ' + extras.map(x => esc(x.label) + ' (' + EYES[x.eye] + ')').join(', ') + '</div>' : ''),
     data:() => ({ lens:lensName(lens()), photoAntL:ph.antL, photoAntR:ph.antR, extras:extras.map(x => ({ label:x.label, eye:x.eye, photo:x.photo })) }),
   };
 }

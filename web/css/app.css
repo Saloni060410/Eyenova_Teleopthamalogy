@@ -22,9 +22,6 @@ html,body { margin:0; background:#eef5f7; font-family:Arial,Helvetica,sans-serif
 /* circle capture: marks around the circle turn green with every picture */
 .ring .ec-hole { width:min(80vw, 46vh, 560px); height:min(80vw, 46vh, 560px); box-sizing:border-box; border-radius:50%; border-width:2px; border-color:rgba(255,255,255,.5); } #pnlEyeCamera.ring[data-state="near"] .ec-hole, #pnlEyeCamera.ring[data-state="ok"] .ec-hole { border-color:rgba(53,208,127,.8); }
 .ec-marks { position:absolute; inset:-9%; width:118%; height:118%; } .ec-marks line { stroke:rgba(255,255,255,.45); stroke-width:1.1; stroke-linecap:round; } .ec-marks line.on { stroke:#35d07f; stroke-width:1.9; }
-/* box that follows the eye: shows what will be cut out */
-.ec-box { position:fixed; left:0; top:0; z-index:3; pointer-events:none; transition:transform .12s linear, width .12s linear, height .12s linear; } .ec-box[hidden] { display:none; } .ec-box i { position:absolute; width:22%; height:26%; max-width:34px; max-height:34px; border:3px solid #ffc233; filter:drop-shadow(0 0 2px rgba(0,0,0,.6)); } #pnlEyeCamera[data-state="ok"] .ec-box i { border-color:#35d07f; }
-.ec-box i:nth-child(1) { left:0; top:0; border-right:0; border-bottom:0; border-top-left-radius:10px; } .ec-box i:nth-child(2) { right:0; top:0; border-left:0; border-bottom:0; border-top-right-radius:10px; } .ec-box i:nth-child(3) { left:0; bottom:0; border-right:0; border-top:0; border-bottom-left-radius:10px; } .ec-box i:nth-child(4) { right:0; bottom:0; border-left:0; border-top:0; border-bottom-right-radius:10px; }
 .ring .ec-say { font-size:21px; line-height:1.35; }
 .front .ec-marks line { stroke:#b9c9cf; } .front .ec-marks line.on { stroke:#12a35c; } .ring #btnEyeAnyway { background:#fff; color:#0b3a5b; }
 /* front camera: everything around the frame is pure white, because the screen is the lamp */

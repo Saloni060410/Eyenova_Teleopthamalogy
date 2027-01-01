@@ -82,14 +82,14 @@ const sigmaFor = (w, h) => C.sigma * Math.max(1, Math.max(w, h) / C.forLongSide)
 export async function levelC(image, eye) { await loadOpenCV(); return sharpen(image, sigmaFor(image.width, image.height), eye); }
 
 /**
- * kind 'antL' / 'antR': eye crop and close-up, sharpened. kind 'eyeL' / 'eyeR': the whole photo, sharpened.
+ * kind 'antL' / 'antR': eye crop and close-up, sharpened; the whole photo, sharpened, when the cornea was not found.
  * cornea: from the check, in the photo's pixels. Returns [{ label, blob, w, h }].
  */
 export async function makeViews({ kind, photo, cornea }) {
   await loadOpenCV();
   const one = await createImageBitmap(photo, { imageOrientation: 'from-image' }), sigma = sigmaFor(one.width, one.height);
   try {
-    if (kind.startsWith('ant') && cornea) return await crops(one, cornea, sigma, ', sharpened');
+    if (cornea) return await crops(one, cornea, sigma, ', sharpened');
     return [await piece(one, { x: 0, y: 0, w: one.width, h: one.height }, sigma, 'Sharpened', cornea)];
   } finally { one.close(); }
 }

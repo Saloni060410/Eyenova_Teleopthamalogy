@@ -1,4 +1,4 @@
-/* Photo check for the intake photos (left and right eye photo, left and right anterior photo).
+/* Photo check for the intake photos (the anterior segment photo of the left and right eye).
  *
  * The camera screen itself is in the page (eyeCamera). This module holds what it and the page need:
  * the back camera, the eye-finding model, the rules of rules_config.json and the test record.
@@ -8,13 +8,11 @@
  */
 import { BASE, cv, loadOpenCV, loadConfig } from './libs.js';
 import { loadEyeFinder, checkAnterior, findEye, fitCornea, focusValue, boxAround } from './anterior.js';
-import { checkWholeEye } from './wholeeye.js';
 import { levelC } from './enhance.js';
 
 const LOG_KEY = 'teleStep2Log';
 const FRONT_CAMERA = 'The front camera is open. This photo must be taken with the back camera. Close this screen, switch to the back camera and try again.';
 
-const isAnt = kind => kind.startsWith('ant');   // antL, antR: anterior close-up; eyeL, eyeR: whole eye
 const loaded = {};
 export async function prepare(kind) {
   await loadOpenCV();
@@ -81,14 +79,14 @@ export function downloadLog() {
   a.download = 'photo_check_tests_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
-const PHOTO_NAMES = { ant: 'anterior', antL: 'left anterior', antR: 'right anterior', eyeL: 'left eye', eyeR: 'right eye' };
+const PHOTO_NAMES = { antL: 'left anterior', antR: 'right anterior' };
 /** Marks the last attempt for this photo as used by the doctor although it failed, for tuning the limits. */
 export function logUsedAnyway(kind) {
   const l = readLog(), name = PHOTO_NAMES[kind];
   for (let i = l.length - 1; i >= 0; i--) if (l[i].photo === name) { l[i].used_anyway = 'yes'; localStorage.setItem(LOG_KEY, JSON.stringify(l)); return; }
 }
 function logAttempt(kind, lens, camera, trigger, r) {
-  const row = { time: new Date().toISOString(), photo: PHOTO_NAMES[kind] || kind, enhanced: r.enhanced ? 'yes' : 'no', lens: lens === 'iphone' ? 'iPhone macro' : isAnt(kind) ? '+' + lens : '', camera, trigger,
+  const row = { time: new Date().toISOString(), photo: PHOTO_NAMES[kind] || kind, enhanced: r.enhanced ? 'yes' : 'no', lens: lens === 'iphone' ? 'iPhone macro' : '+' + lens, camera, trigger,
     width: r.w, height: r.h, passed: r.passed ? 'yes' : 'no', message: r.message };
   r.rows.forEach(x => { row[x.name] = x.value; });
   addLog(row);
@@ -102,9 +100,9 @@ function frameToMat(source, w, h) {
   return { canvas: c, mat: cv.matFromImageData(x.getImageData(0, 0, w, h)) };
 }
 
-async function check(kind, source, w, h, cfg, lens, final, hint, spots) {
+async function check(source, w, h, cfg, lens, final, hint, spots) {
   const { canvas, mat } = frameToMat(source, w, h);
-  try { return { canvas, result: isAnt(kind) ? await checkAnterior(mat, cfg, lens, final, hint, spots) : await checkWholeEye(mat, cfg, final, hint, spots) }; }
+  try { return { canvas, result: await checkAnterior(mat, cfg, lens, final, hint, spots) }; }
   finally { mat.delete(); }
 }
 
@@ -180,7 +178,7 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
   const source = copy(picture), k0 = source.width / W;      // the whole photo, as taken; the photo itself is not enhanced
   const spots = eyeSpots && eyeSpots(source), seen = await locate(source, source.width, source.height, null, eyeSpots);
   let box = { x: 0, y: 0, w: W, h: H }, part = source, hint = seen;
-  if (seen && isAnt(kind)) {      // the crop is taken from the photo's own pixels
+  if (seen) {      // the crop is taken from the photo's own pixels
     const cx = seen.cx / k0, cy = seen.cy / k0, d = seen.major / k0;
     box = boxAround(cx, cy, EYE_CROP.across * d, EYE_CROP.down * d, W, H);
     part = copy(picture, box);
@@ -200,8 +198,8 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
   }
   // Sharpening raises the focus score, so an enhanced picture has its own limit (rules_config.json).
   const limit = f => seen ? { ...f, min_sharpness: f.min_sharpness_enhanced } : f;
-  const used = { ...cfg, photo_scale: k, focus: limit(cfg.focus), whole_eye: { ...cfg.whole_eye, focus: limit(cfg.whole_eye.focus) } };
-  const { canvas, result } = await check(kind, part, w, h, used, lens, true, hint, cropped ? null : spots);
+  const used = { ...cfg, photo_scale: k, focus: limit(cfg.focus) };
+  const { canvas, result } = await check(part, w, h, used, lens, true, hint, cropped ? null : spots);
   canvas.width = 0;
   result.enhanced = !!seen;
   /* back to the full photo's pixels */
@@ -226,7 +224,7 @@ export async function checkPicture(kind, picture, lens, { camera = '', trigger =
   return result;
 }
 
-/** Checks a photo file from the gallery (eye photos only). */
+/** Checks a photo file from the gallery or the camera app. */
 export async function checkFile(kind, file, lens, finders) {
   const cam = await lensModel(file);
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -246,11 +244,11 @@ export async function locate(source, w, h, hint, eyeSpots) {
 }
 
 /** How sharp the eye is in one camera picture (a canvas), measured like the "In focus" rule. eye: { x, y, r } of the cornea, in its pixels. */
-export function eyeFocus(canvas, eye, kind, cfg) {
+export function eyeFocus(canvas, eye, cfg) {
   const q = 0.8 * 2 * eye.r, x = Math.max(0, Math.floor(eye.x - q)), y = Math.max(0, Math.floor(eye.y - q)), w = Math.min(canvas.width, Math.ceil(eye.x + q)) - x, h = Math.min(canvas.height, Math.ceil(eye.y + q)) - y;
   if (w < 40 || h < 40) return 0;
   const rgba = cv.matFromImageData(canvas.getContext('2d').getImageData(x, y, w, h)), gray = new cv.Mat();
-  try { cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY); return focusValue(gray, { cx: eye.x - x, cy: eye.y - y, major: 2 * eye.r, minor: 2 * eye.r, angle: 0 }, kind === 'ant' ? cfg : cfg.whole_eye); }
+  try { cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY); return focusValue(gray, { cx: eye.x - x, cy: eye.y - y, major: 2 * eye.r, minor: 2 * eye.r, angle: 0 }, cfg); }
   finally { rgba.delete(); gray.delete(); }
 }
 
@@ -260,7 +258,7 @@ export const ruleName = name => LABELS[name] || name;
 
 const LABELS = {
   eye_found: 'Eye found', real_eye: 'Looks like a real eye', distance: 'Distance', resolution: 'Eye big enough (pixels)', cornea_in: 'Whole cornea in the photo', position: 'Centred',
-  in_frame: 'Whole eye in the photo', straight: 'Looking straight', gaze: 'Looking straight (gaze)', eyelid: 'Eyelid open',
+  straight: 'Looking straight', eyelid: 'Eyelid open',
   focus: 'In focus (sharp)', brightness: 'Brightness', washed_out: 'Not washed out', shadow: 'No dark shadow',
   glare: 'No glare on the eye', colour: 'Colour',
 };

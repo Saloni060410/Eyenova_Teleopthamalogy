@@ -1,10 +1,7 @@
 /* Finds an eye in a small picture (OpenCV Haar cascade and an iris rule) and enhances views of it. */
 /* What is cropped around the iris, which is always about 12 mm wide. iris: width of the iris as a share of the crop [least, best, most; least and most are for photos from the gallery], ratio: height / width of the crop.
-   eye: from lid to lid; ant: cornea with the white beside it. Used by the camera (which crops and never zooms) and by photos from the gallery. */
-const EYE_FRAME = {
-  eye:{ title:'Eye photo', iris:[0.21, 0.29, 0.38], ratio:0.70, tip:'Put one open eye inside the circle. Start about 20 cm away, then come as near as the picture stays sharp. The app cuts out the eye, lid to lid.' },
-  ant:{ title:'Anterior segment photo', iris:[0.22, 0.44, 0.64], ratio:0.85, tip:'Put the wide open eye inside the circle. Start about 20 cm away, then come as near as the picture stays sharp. The app cuts out the front of the eye.' }
-};
+   The crop holds the cornea with the white beside it. Used by the camera (which crops and never zooms) and by photos from the gallery. */
+const EYE_FRAME = { title:'Anterior segment photo', iris:[0.22, 0.44, 0.64], ratio:0.85, tip:'Put the wide open eye inside the circle. Start about 20 cm away, then come as near as the picture stays sharp. The app cuts out the front of the eye.' };
 /* Limits for a good picture: mean brightness of the frame (0-255), share of burnt-out pixels, sharpness (see eyeLook); hits: how often the detector must agree; green: weight of the green picture; mark, again: how sure a photo from the gallery must be (see eyeCrop). */
 const EYE_LIMIT = { dark:62, bright:205, burnt:0.10, sharp:5.5, hits:4, green:0.8, mark:940, again:75 };
 
@@ -42,17 +39,6 @@ function eyeLook(d, W, H, rMin, rMax) {
   for (let y = Math.max(1, cy - q | 0); y < Math.min(H - 1, cy + q); y++) for (let x = Math.max(1, cx - q | 0); x < Math.min(W - 1, cx + q); x++) { const i = y * W + x; e.push(Math.abs(4 * g[i] - g[i - 1] - g[i + 1] - g[i - W] - g[i + W])); }
   e.sort((a, b) => a - b); const lum = sum / n, sharp = e.length ? e[e.length * 0.97 | 0] / Math.max(30, lum) * 60 : 0;
   return { found:!!best && ((hits >= EYE_LIMIT.hits && best.f.score > 9 && best.f.good >= 0.58) || (hits > 0 && best.f.score > 30 && best.f.good >= 0.8)), iris:!!best && best.f.score > 13 && best.f.good >= 0.58, hits, ew:eye ? eye.w : 0, ex:eye ? eye.x : 0, ey:eye ? eye.y : 0, x:best ? best.x : 0, y:best ? best.y : 0, r:best ? best.r : 0, score:best ? best.f.score : 0, good:best ? best.f.good : 0, lum, burnt:burnt / n, sharp };
-}
-
-/* Finds and follows one eye in the live picture. take(x, y, w, h, W): the part of the camera picture as { d, W, H }, x: centre etc. in camera pixels. zone: { x, y, w } the circle (centre, width). old: the last result or null. loose: true = also accept an eye that is hard to recognise (half open, light iris, growth); used when nothing was found for a while.
-   Returns { x, y, r, look } (iris in camera pixels, look: result of eyeLook), or null when there is no eye. */
-function eyeHunt(take, zone, old, loose) {
-  const close = (x, y, w) => { const v = take(x, y, w, w * 0.7, 160), l = eyeLook(v.d, v.W, v.H, 12, 46), k = v.w / v.W; return { x:v.x + l.x * k, y:v.y + l.y * k, r:l.r * k, look:l }; }, inside = e => Math.hypot(e.x - zone.x, e.y - zone.y) < zone.w * 0.46;
-  if (old) { const e = close(old.x, old.y, 2 * old.r * 3.4); if ((e.look.found || e.look.iris) && inside(e) && e.r > old.r * 0.7 && e.r < old.r * 1.4) { e.r = old.r * 0.5 + e.r * 0.5; return e; } }
-  const v = take(zone.x, zone.y, zone.w, zone.w, 240), g = new Float32Array(v.W * v.H), k = v.w / v.W; for (let i = 0; i < g.length; i++) g[i] = 0.299 * v.d[i * 4] + 0.587 * v.d[i * 4 + 1] + 0.114 * v.d[i * 4 + 2];
-  const list = eyeSeek(g, v.W, v.H, 24, v.W * 0.95).filter(e => e.n >= (loose ? 1 : 2)).map(e => ({ x:v.x + e.x * k, y:v.y + e.y * k, w:e.w * k, m:e.n * (1.2 - Math.hypot(v.x + e.x * k - zone.x, v.y + e.y * k - zone.y) / zone.w) })).sort((a, b) => b.m - a.m).slice(0, loose ? 6 : 3); let best = null;
-  for (const c of list) for (const f of [1.5, 2.1]) { const e = close(c.x, c.y, c.w * f), l = e.look; const m = l.score * Math.min(l.hits + (loose ? 3 : 0), 25); if ((l.found || (loose && l.iris && l.score > 18)) && inside(e) && (!best || m > best.m)) { best = e; best.m = m; } }
-  return best;
 }
 
 /* Box blur of a one-channel picture (radius r), used by the filters below. */
