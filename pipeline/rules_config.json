@@ -27,25 +27,6 @@
   "glare": {"level": 250, "max_saturation": 40, "max_frac": 0.05},
   "colour": {"_note": "Measured on the least red part of the white; more red than yellow always passes, because red eyes were refused as coloured light.", "max_abs_b": 15},
 
-  "whole_eye": {
-    "_note": "Eye photo (whole eye with eyelids). The web app currently asks only for the anterior close-up. Values here replace the anterior ones above; first guesses, to tune on real photos.",
-    "cornea_width_frac": [0.07, 0.40],
-    "min_edge_margin": 0.01,
-    "min_cornea_px": 300,
-    "min_roundness": 0.55,
-    "gaze_centre": [0.22, 0.78],
-    "min_visible_cornea": 0.65,
-    "focus": {"_note": "Same score and limit as the anterior one.", "min_sharpness": 5.0, "min_sharpness_enhanced": 7.5, "cornea_width_px": 256, "ring": [0.4, 1.15], "fine_blur": 1, "coarse_blur": 2.5, "floor": 0.15, "spot_level": 215, "spot_above_iris": 25},
-    "shadow": {"level": 30, "max_frac": 0.50, "min_white": 60},
-    "messages": {
-      "eye_found": "Eye not found. Point the camera at one eye, with its eyelids.",
-      "cut_off": "Part of the eye is cut off. Move back or centre the eye.",
-      "low_resolution": "Eye too small in the photo. Move closer.",
-      "not_straight": "Ask the patient to look straight at the camera.",
-      "eyelid": "Eyelid is covering the eye. Ask the patient to open wider."
-    }
-  },
-
   "messages": {
     "eye_found": "No eye found. Point the camera at the eye.",
     "blurred_eye": "Too blurry to be sure it is an eye. Hold still until the picture is sharp.",
